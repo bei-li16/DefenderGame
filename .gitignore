@@ -23,12 +23,30 @@ content/build/build-manifest.json
 *.pck
 *.zip
 
+# Native compiler and debugger output
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.lib
+
+# LaTeX intermediate files; keep the authored TeX and delivered PDF
+*.aux
+*.toc
+*.lof
+*.lot
+*.out
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+
 # Operating system and temporary files
 .DS_Store
 Thumbs.db
 Desktop.ini
 *.tmp
 *.log
+*~
 
 # Portable save slots created next to the EXE / inside the project during editor runs
 /savedata/
