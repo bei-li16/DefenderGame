@@ -223,7 +223,10 @@ func _check_cursors_and_effects() -> void:
 		await _frames()
 		_move_pointer(Vector2(1100, 500))
 		await _frames()
-		gameplay.set("_pointer_inside_window", true)
+		# The window manager can deliver an unrelated enter/leave or warp
+		# event while awaiting a frame. Replay the pointer at the test point
+		# synchronously before checking the cursor, including after captures.
+		_enter_battlefield()
 		_expect(gameplay.call("_pointer_cursor_kind") == "crosshair", "tier%d unselected uses crosshair" % tier)
 		for element in SkillCatalog.ELEMENTS:
 			var action := InputEventAction.new()
@@ -238,6 +241,7 @@ func _check_cursors_and_effects() -> void:
 			gameplay.queue_redraw()
 			if tier == 3:
 				await _capture("cursor-" + element)
+				_enter_battlefield()
 			paused = true
 			gameplay.call("_sync_pointer_cursor")
 			_expect(gameplay.call("_pointer_cursor_kind") == "" and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, element + " pause restores OS pointer")
@@ -337,13 +341,18 @@ func _choose(element: String, index: int) -> void:
 	await _frames()
 
 
-func _move_pointer(position: Vector2) -> void:
+func _enter_battlefield() -> void:
+	root.mouse_entered.emit()
+	_move_pointer(Vector2(1100, 500), false)
+
+
+func _move_pointer(position: Vector2, warp: bool = true) -> void:
 	var motion := InputEventMouseMotion.new()
 	motion.position = position
 	motion.global_position = position
 	var viewport := pointer_viewport if pointer_viewport != null else root
 	viewport.push_input(motion, true)
-	if not DisplayServer.get_name().contains("headless"):
+	if warp and not DisplayServer.get_name().contains("headless"):
 		root.warp_mouse(position)
 
 

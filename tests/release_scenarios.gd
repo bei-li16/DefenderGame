@@ -138,5 +138,9 @@ func _sample(kind: String) -> void:
 		"step95": 0 if simulation.is_empty() else simulation[int((simulation.size() - 1) * 0.95)] / 1000.0})
 	_save("frames.json", JSON.stringify(report))
 	if repeat == 0 and kind != "minimized":
+		# Idle pause has no outstanding redraw. Request the screenshot frame
+		# after sampling, otherwise frame_post_draw may never arrive.
+		if kind == "pause":
+			game.queue_redraw()
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(base.path_join(kind + ".png"))
