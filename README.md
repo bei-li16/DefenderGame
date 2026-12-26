@@ -1,72 +1,119 @@
-# DefenderGame 方案仓库
+# 余烬守望 · Aegis of Ember
 
-本仓库使用分支保存互斥的技术方案，避免在同一实现中同时维护两套引擎。
+《余烬守望》是一款 Windows x64 离线单机城防游戏。用弩机拦截敌群，搭配火、冰、雷三系法术守住城墙。每 10 关迎战一位首领，第 31 关起进入无尽关卡。
+
+## 下载 v1.8.2
+
+| 文件 | 用途 |
+|---|---|
+| **[Windows x64 完整游戏包（ZIP）](https://github.com/bei-li16/DefenderGame/releases/download/v1.8.2/Aegis-of-Ember-1.8.2-Windows-x64.zip)** | 推荐下载。包含游戏、操作说明和许可文件。 |
+| [独立程序 DefenderGame.exe](https://github.com/bei-li16/DefenderGame/releases/download/v1.8.2/DefenderGame.exe) | 游戏资源已内嵌，无需安装 Godot 或另行下载 PCK。ZIP 已包含此程序。 |
+| [工程设计与软件架构（PDF）](https://github.com/bei-li16/DefenderGame/releases/download/v1.8.2/DefenderGame-design-architecture.pdf) | 中文，31 页，独立于游戏包。第 6 至 12 节介绍武器、法术、成长与存档，第 13 至 16 节介绍视听实现、性能对比与发行验证。 |
+| [SHA256SUMS.txt](https://github.com/bei-li16/DefenderGame/releases/download/v1.8.2/SHA256SUMS.txt) | 包含以上三个文件的 SHA-256 校验值，可按下文步骤逐个核对。 |
+
+**首次运行**　建议先校验下载文件。将 ZIP 解压到有写入权限的新文件夹，运行 `DefenderGame.exe`。如果只下载了 EXE，也请将它放在可写目录中。
+
+**从 v1.8.1 升级**　先关闭游戏并备份旧目录的 `savedata/`。在首次启动新版前，将整个 `savedata/` 文件夹复制到新版 EXE 旁。请勿复制旧版 `DefenderGame.pck`。本版沿用存档格式 6，可继续原有进度。
+
+## v1.8.2 更新内容
+
+- **幻影长弓**　基础射速由每秒 4.29 轮调整为 3.75 轮，修复最后一级敏捷没有收益的问题。敏捷 5 级时每秒 10 轮，6 级时每秒 15 轮，满级射速与上一版相同。
+- **命中与灼烧**　高速穿透箭按接触顺序命中多个目标，命中特效跟随实际接触点。熔岩护城河刷新灼烧时保留下一次伤害的触发时间，重新点燃时清除已过期的伤害值。
+- **操作与界面**　修正连续瞄准时的输入记录，解决界面缩放导致的战场裁切和留白。改进拖放施法、右键或 Esc 取消、移出窗口停射及失焦暂停。
+- **战斗反馈与性能**　强化首领攻击倒计时和危险区域提示，合并连续伤害数字，减少重复音效。优化碰撞查询和战斗快照，降低暂停及最小化时的 CPU 占用。完整游戏包比 v1.8.1 缩小约 14.7%。
+
+本版使用战斗配置 14，已验证第 1 至 100 关的连续成长路线，以及旧档震击长弓锻造和重启读档。详见 [百关成长实测](docs/growth-validation.md) 和 [v1.8.2 发布说明](https://github.com/bei-li16/DefenderGame/releases/tag/v1.8.2)。
+
+## SHA-256 校验（Windows PowerShell）
+
+本版 EXE 未进行数字签名。请从上表下载 `SHA256SUMS.txt`，与需要校验的文件放在同一文件夹，保留原文件名。只下载游戏包时，文件夹中有 ZIP 和校验清单即可。解压或运行前，在该文件夹打开 PowerShell，执行以下命令。
+
+```powershell
+Get-Content -LiteralPath .\SHA256SUMS.txt | ForEach-Object {
+    $expected, $file = $_ -split '\s+', 2
+    if (Test-Path -LiteralPath $file -PathType Leaf) {
+        $actual = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
+        if ($actual -eq $expected) { "通过  $file" } else { "不匹配  $file" }
+    } else {
+        "未找到  $file"
+    }
+}
+```
+
+- **通过**　文件与本版校验清单一致。
+- **未找到**　未下载的文件可忽略。若已下载，请检查文件名和 PowerShell 当前目录。
+- **不匹配**　请勿打开该文件。请从上表重新下载同一版本的文件和校验清单，再次核对。
+
+## 游戏机制与实现
+
+### 战斗与成长
+
+- **关卡**　前 30 关采用固定编排，之后按难度曲线生成敌人组合、数量、波次和出怪时长。首领按余烬督军、霜痕巨人、风暴女王的顺序轮换。详见 [无尽关卡规则](docs/endless-stages.md)。
+- **武器**　初始装备守望长弓。用金币解锁震击长弓（强化击退）、飓风长弓（初始三箭齐射）和幻影长弓（穿透）。通过主菜单顶部的弓图标或研究详情的“装备”按钮切换，选择会自动保存。四把弓各有固定箭型和颜色。详见 [v1.8.1 弩箭与旧档锻造修复](docs/bolt-and-forge-fixes.md)。
+- **法术**　火、冰、雷各有三阶，分别研究并在主菜单装备。高阶法术消耗更多法力。三阶火、冰、雷法术在 3 秒内分别发射 56、52、60 发，落点独立随机。详见 [三级技能链说明](docs/skill-chains-reimplementation.md)。
+- **研究**　攻击、魔法、防御、武器和后勤共 32 个节点。攻击页包含力量、敏捷、强力射击、毒箭、致命一击、多重箭和高级猎人。详情页可对比升级前后的实战属性，旧版武器精通费用一次性退还。详见 [攻击研究说明](docs/attack-research-reimplementation.md)。
+- **持续升级**　力量、九种技能的伤害、魔力上限、城墙生命、两种设施的伤害和三把弓的锻造共 17 项可持续提升。技能范围与控制时长最多按研究 20 级计算。详见 [无尽研究说明](docs/endless-research.md)。
+- **城防与奖励**　防御研究可解锁熔岩护城河和魔法塔，分别提供范围灼烧和自动狙击。霜痕巨人的冰霜新星会暂时冻结两种设施。八条荣誉链提供长期加成，后勤研究可增加金币和经验收益，奖励账本防止重复发奖。
+
+### 操作与存档
+
+- 选关页每页显示 20 关，可按编号定位已解锁关卡。胜利保存后可直达下一关或进入研究。已通关第 30 关的旧存档可以继续挑战第 31 关。
+- 界面可在简体中文和英文之间切换。支持窗口、无边框和全屏模式，可调整分辨率和界面缩放。游戏内提供教学，战斗窗口失焦时自动暂停。
+- 发行版在 EXE 旁的 `savedata/` 保存三个独立存档槽和一份共享设置，支持临时写入、摘要校验、备份恢复和存档格式 1 至 6 的迁移。自动测试使用隔离目录。
+- 玩法配置采用 JSON，发行包内置回退配置。战斗每秒模拟 30 步，使用确定性随机数流。调试版可导出回放和事件摘要。日志在本地轮换，玩家可手动导出诊断 ZIP，游戏不会自动上传。
+
+### 画面与声音
+
+- 三系技能与弩箭共使用 24 段录音，发动和命中独立触发。弩弦与击靶使用独立声部，密集播放时限流和限幅。菜单、战斗和首领战的分层配乐交叉淡化。详见 [战斗音效重制](docs/combat-audio.md) 和 [视听与体验优化](docs/presentation-polish.md)。
+- `Gamematerials/` 包含手绘场景和三系特效图集，分别表现火球爆燃与余烬、冰锥碎裂与冰牢、分叉雷击与电弧。`参考/` 下的图片不会打入发行包。详见 [三系视听重制](docs/elemental-vfx.md)。
+- 小怪和首领使用 9 套共 216 帧动作，包含移动、攻击、受击或专属施法、倒地。三位首领分别使用爪击与吐息、重拳与冰霜砸地、挥棒与触手引雷。最后一只敌人倒地后再显示结算。详见 [角色动作重制](docs/creature-animation.md) 和 [角色素材提示词](docs/creature-animation-prompts.md)。
+- 灰青色城墙在弩机上下保持共线，向两座圆塔外延伸至屏幕边缘之外。弩机底座固定，上部随瞄准方向转动并在发射时回弹。水晶塔放电、熔岩气泡与墙面碎屑提供战场反馈。详见 [城墙修正](docs/straight-wall-art.md)、[城防视听强化](docs/fortress-art.md) 和 [城防素材提示词](docs/fortress-art-prompts.md)。
+- 城防指挥所展示战前敌军摘要。菜单、研究、战斗和结算界面共用石铁风格控件，九枚分阶图标与战斗中的技能按钮、冷却数字相对应。详见 [界面设计](docs/production-ui.md) 和 [界面素材生成记录](docs/production-ui-prompts.md)。
+
+## 源码与开发
+
+本仓库按分支保存不同技术方案。克隆仓库后，在根目录运行 `git switch windows-godot` 即可切换到当前游戏源码。
 
 | 分支 | 用途 |
 |---|---|
-| `main` | 归档 2026-09-01 的移动跨平台需求与架构基线，不在此分支开发 |
-| `windows-unity` | Unity 6.3 LTS、C#、Windows x64、本地单机优先 |
-| `windows-godot` | Godot 4.7.2、GDScript、Windows x64 的实际 MVP 实现分支 |
+| `windows-godot` | 《余烬守望》Windows x64 单机版，使用 Godot 4.7.2 和 GDScript |
+| `windows-unity` | Unity 6.3 LTS、C# 和 Windows x64 技术方案 |
+| `main` | 归档 2026-09-01 的移动跨平台需求、产品研究和架构基线 |
 
-查看方案：
+Windows 版聚焦离线单机玩法，范围检查排除移动端、服务器、账号和支付系统。开发环境与完整验收流程见 [开发指南](docs/development-guide.md)，历史视听和界面验收见 [实施状态第 16 至 23 节](docs/implementation-status.md)。
 
-```powershell
-git switch windows-unity
-git switch windows-godot
-```
+### 从源码运行
 
-详细产品研究保存在 `main`；方案分支的文档只保留实现所需结论，并通过范围门禁阻止首版重新引入移动端、服务器、账号和支付系统。
-
-## Windows / Godot 实现
-
-`windows-godot` 当前包含可直接运行的原创单机游戏《余烬守望 / Aegis of Ember》(源码 1.8.2)：
-
-1.8.2 / config14 修正连续瞄准记录、高速穿透、燃烧续期和幻影弓满级收益。见[成长实测](docs/growth-validation.md)。
-
-1.8.1 / config13：四弓固定制式箭矢、连射提速、兼容旧档已拥有武器的锻造升级，详见[弩箭与锻造修复](docs/bolt-and-forge-fixes.md)。v1.8.0/config12为上一发行基线。
-
-- 无尽关卡：前 30 关保留既有编排，第 31 关起按曲线生成数量、波次、出怪时长和六类普通怪组合；每 10 关恰好一位 Boss，余烬督军→霜痕巨人→风暴女王循环，普通关无 Boss。详见 [无尽关卡规则](docs/endless-stages.md)。
-- 4 把武器:守望长弓、震击长弓(强化击退)、飓风长弓(三连射)、幻影长弓(穿透)。守望长弓初始可用,其余在武器研究中花费金币解锁;顶部弓箭图标展开下拉框切换已解锁弓箭,研究详情也可点击“装备”。两处选择同步保存,并用于随后进入的关卡战斗。
-- 火、冰、雷各三级共九个技能，支持主页下拉装备、独立研究和递增 Mana 消耗；选中后显示元素魔法光标。三阶在 3 秒内独立随机倾泻 56/52/60 发，不预留空区、不限制覆盖率；单发直击/溅射半径及范围成长已收小。五页研究树（攻击/魔法/防御/武器/后勤）。技能数值、来源与兼容规则见 [三级技能链说明](docs/skill-chains-reimplementation.md)。
-- 攻击研究恢复力量、敏捷、击退、毒箭、暴击、多重箭、高级猎人七节点；共享真实属性预览、依赖等级、独立箭矢与百分比经验加成，旧精通一次性退款。原版证据与项目平衡值见 [攻击研究说明](docs/attack-research-reimplementation.md)。
-- 无尽科技：力量、九技能伤害、魔力上限、城墙生命、设施伤害和三弓锻造共 17 项持续升级；其余科技保留等级上限，技能范围/状态时长在研究 20 级封顶。旧价格区间保留，后续费用改用多项式增长，见 [无尽研究说明](docs/endless-research.md)。
-- 防御设施:熔岩护城河(范围灼烧)与魔法塔(自动狙击),由防御页研究解锁;霜痕巨人的冰霜新星会暂时冻结玩家防御。
-- Honors 成就系统(8 项)、无尽关卡的强度曲线与性能预算、金币/XP 加成研究和奖励永久幂等账本。
-- 主菜单(弓箭下拉选择)、分页选关(每页 20 关、可定位已解锁关卡)、研究分页(含武器解锁与装备)、荣誉、设置、教学、暂停和结算(胜利保存后直达下一关，通关 30 关的旧档自动衔接第 31 关)。
-- 简体中文/英文、窗口/无边框/全屏、分辨率和 UI 缩放。
-- JSON 配置 + 发布包内置回退配置、固定 30 tick、确定性随机、回放事件 hash。
-- EXE 同级 `savedata/` 的三槽 JSON 与设置、临时写入、hash 校验、备份与 schema v1→v6 迁移；脚本测试隔离玩家数据。
-- 本地轮转日志和玩家主动导出的隐私安全诊断 ZIP,不进行网络上传。
-- 三系技能与弩箭使用录音音效，发动/命中独立触发，24 段变体、弩弦/击靶独立声道与叠加限幅。详见 [战斗音效重制](docs/combat-audio.md)。
-- `Gamematerials/` 手绘素材、角色逐帧动作和三系透明图集特效：火球爆燃/余烬、冰锥碎裂/冰牢、分叉雷击/电弧，配套发射和命中分层音效。详见 [三系视听重制](docs/elemental-vfx.md)；`参考/` 图片不会进入导出包。
-- 小怪与 Boss 使用 9 套、216 帧独立姿势，包含行走、攻击、受击或专属施法、倒地。三位 Boss 分别表现爪击与吐息、重拳与冰霜砸地、挥棒与触手引雷；最后一只敌人倒地后再显示结算。见 [角色动作重制](docs/creature-animation.md) 与 [素材提示词](docs/creature-animation-prompts.md)。
-- 城防指挥所首页、战前敌军摘要、统一元素图标、清晰 HUD 和冷却数字；失焦自动暂停，结算可直达研究。菜单/战斗/Boss 三套分层合成配乐、交叉淡化及密集音效限流。见 [1.7 视听与体验优化](docs/presentation-polish.md)。
-- 九枚分阶技能图标、配对横屏地面、机械弩机回弹、水晶塔放电、熔岩泡沫/环境音和墙面碎屑；原素材保留，战斗规则不变。见 [城防视听强化](docs/fortress-art.md) 与 [素材提示词](docs/fortress-art-prompts.md)。
-- 新双塔城墙与独立弩机，统一石铁 UI、图标、战斗计量条、研究/设置/荣誉/存档及结算布局。见 [整机 UI 重制](docs/production-ui.md) 与 [生成记录](docs/production-ui-prompts.md)。
-- 竖直贯通城墙：上下墙段共线、两座圆塔外侧延伸至屏幕外，灰青石材与地面统一；弩机底座固定，上部独立转动，经过双分辨率、多瞄准姿态的实际渲染复查。见 [城墙四项规则修正](docs/straight-wall-art.md)。
-
-运行游戏：
+在工程根目录打开 PowerShell，将示例中的 Godot 路径改为本机安装位置。首次运行先导入资源。
 
 ```powershell
-& 'D:\Software\Godot-4.7.2\Godot_v4.7.2-stable_win64.exe' --path .
+$Godot = 'D:\Software\Godot-4.7.2\Godot_v4.7.2-stable_win64.exe'
+$GodotConsole = 'D:\Software\Godot-4.7.2\Godot_v4.7.2-stable_win64_console.exe'
+& $GodotConsole --headless --path . --import
+& $Godot --path .
 ```
 
-执行主要验证：
+### 验证与构建
+
+关闭游戏后，在同一个 PowerShell 会话中按需运行。正式构建需要干净的 Git 工作区和匹配 Godot 4.7.2 的 Windows x86_64 导出模板。
 
 ```powershell
-& 'D:\Software\Godot-4.7.2\Godot_v4.7.2-stable_win64_console.exe' --headless --path . --script res://tests/run_all.gd
-& 'D:\Software\Godot-4.7.2\Godot_v4.7.2-stable_win64_console.exe' --headless --path . --script res://tests/stage_autoplay.gd
-& 'D:\Software\Godot-4.7.2\Godot_v4.7.2-stable_win64_console.exe' --headless --path . --script res://tests/performance_stress.gd
-& 'D:\Software\Godot-4.7.2\Godot_v4.7.2-stable_win64_console.exe' --headless --path . --script res://tests/resolution_layout.gd
-& 'D:\Software\Godot-4.7.2\Godot_v4.7.2-stable_win64_console.exe' --headless --path . --script res://tests/settings_acceptance.gd
-& 'D:\Software\Godot-4.7.2\Godot_v4.7.2-stable_win64_console.exe' --headless --path . --script res://tests/application_transaction_acceptance.gd
-& 'D:\Software\Godot-4.7.2\Godot_v4.7.2-stable_win64_console.exe' --headless --path . --script res://tests/inputmap_acceptance.gd
-& 'D:\Software\Godot-4.7.2\Godot_v4.7.2-stable_win64_console.exe' --headless --path . --script res://tests/diagnostic_acceptance.gd
-& .\tools\run_save_crash_acceptance.ps1
-& .\tools\run_windows_runtime_acceptance.ps1
-& .\tools\run_pack_preflight.ps1
-& .\tools\check_release_readiness.ps1
-& .\tools\build_windows.ps1 -Configuration Release
+& $GodotConsole --headless --path . --script res://tests/run_all.gd
+& $GodotConsole --headless --path . --script res://tests/stage_autoplay.gd
+& $GodotConsole --headless --path . --script res://tests/growth_acceptance.gd -- --full
+& $GodotConsole --headless --path . --script res://tests/performance_stress.gd
+& $GodotConsole --headless --path . --script res://tests/resolution_layout.gd
+& $GodotConsole --headless --path . --script res://tests/settings_acceptance.gd
+& $GodotConsole --headless --path . --script res://tests/application_transaction_acceptance.gd
+& $GodotConsole --headless --path . --script res://tests/inputmap_acceptance.gd
+& $GodotConsole --headless --path . --script res://tests/diagnostic_acceptance.gd
+& .\tools\run_save_crash_acceptance.ps1 -GodotConsole $GodotConsole
+& .\tools\run_windows_runtime_acceptance.ps1 -GodotExecutable $Godot
+& .\tools\run_pack_preflight.ps1 -GodotConsole $GodotConsole
+& .\tools\check_release_readiness.ps1 -GodotConsole $GodotConsole
+& .\tools\build_windows.ps1 -Configuration Release -GodotConsole $GodotConsole
 ```
 
-当前源码为 1.8.2、config v14（含弩箭制式、射速与旧档锻造修复；存档schema6兼容）。正式构建从干净工作树在 `Builds/` 生成内嵌资源的独立 Windows EXE；便携 ZIP 仅含 EXE、README、项目许可及 Godot 声明。源码仓库不收录 EXE/PCK/ZIP，发行附件见 [GitHub Releases](https://github.com/bei-li16/DefenderGame/releases)。升级请解压到新目录并迁移 `savedata/`，不要混入旧独立 PCK。项目使用 MIT 许可。视听与 UI 验收见 [实施状态 §16–23](docs/implementation-status.md)，构建与验收命令见 [开发指南](docs/development-guide.md)。总设计与架构位于 `docs/DefenderGame-design-architecture.tex` 及同名 PDF，已同步城防、录音音效和216帧角色动作；1.8.1发行增量见上述 Markdown 文档。
+构建脚本将独立 EXE 和便携 ZIP 输出到 `Builds/`。EXE、PCK 和 ZIP 不纳入 Git。发行文件见 [GitHub Releases](https://github.com/bei-li16/DefenderGame/releases)。
+
+工程设计文档提供 [TeX 源文件](docs/DefenderGame-design-architecture.tex) 和 [PDF 在线预览](docs/DefenderGame-design-architecture.pdf)。项目代码与原创内容采用 [MIT 许可](release/GAME_LICENSE.txt)。
