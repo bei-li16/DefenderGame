@@ -71,6 +71,8 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	get_window().mouse_entered.connect(func() -> void: _pointer_inside_window = true)
 	get_window().mouse_exited.connect(func() -> void:
+		if not is_inside_tree():
+			return
 		_pointer_inside_window = false
 		if _cast_dragging:
 			_cancel_cast_drag()
@@ -124,6 +126,7 @@ func _process(delta: float) -> void:
 	var suspended := get_tree().paused or _result_overlay != null
 	if suspended != _frozen:
 		_frozen = suspended
+		_hud.set_controls_active(not suspended)
 		GameApp.audio.set_ducked(suspended)
 		if suspended:
 			_previous_low_usage = OS.low_processor_usage_mode
@@ -466,6 +469,9 @@ func _toggle_pause() -> void:
 
 
 func _on_focus_lost() -> void:
+	# Window signals can still arrive between scene removal and deferred free.
+	if not is_inside_tree():
+		return
 	# Never resume automatically; the player chooses when to re-enter combat.
 	# Offscreen test viewports do not own the application's live scene.
 	if session != null and get_tree().current_scene == self and not get_tree().paused and _result_overlay == null and str(snapshot.get("status", "")) == "running":

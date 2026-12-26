@@ -32,6 +32,9 @@ var _boss_panel: PanelContainer
 var _boss_bar: ProgressBar
 var _boss_name: Label
 var _tactical_label: Label
+var _cast_hint: Label
+var _last_cast_key := ""
+var _cast_text := ""
 var _skill_descriptions := {}
 var _last_labels := {}
 var _last_locale := ""
@@ -161,17 +164,40 @@ func _build_feedback_label() -> void:
 	feedback_label.add_theme_constant_override("outline_size", 4)
 	feedback_label.add_theme_color_override("font_outline_color", Color("17221c"))
 	add_child(feedback_label)
+	# At 125% zoom there are only 296 px between the two HUD clusters.
+	# Reserve two lines for the controls so selection never moves the clock.
+	var readout := VBoxContainer.new()
+	readout.name = "TacticalReadout"
+	readout.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	readout.offset_left = 790
+	readout.offset_right = -450
+	readout.offset_top = -104
+	readout.offset_bottom = -18
+	readout.add_theme_constant_override("separation", 4)
+	add_child(readout)
 	_tactical_label = _label("", 18, Color("d8ddcf"))
-	_tactical_label.name = "TacticalReadout"
-	# Stretch only into the free space between StatusPanel and SkillDock,
-	# including at 125% UI zoom where the viewport is 1536 logical px wide.
-	_tactical_label.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	_tactical_label.offset_left = 790
-	_tactical_label.offset_right = -450
-	_tactical_label.offset_top = -66
-	_tactical_label.offset_bottom = -28
 	_tactical_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	add_child(_tactical_label)
+	readout.add_child(_tactical_label)
+	_cast_hint = _label("", 17, Color.WHITE)
+	_cast_hint.name = "CastHint"
+	_cast_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_cast_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_cast_hint.add_theme_constant_override("outline_size", 3)
+	readout.add_child(_cast_hint)
+	_cast_hint.resized.connect(_fit_cast_hint)
+
+
+func set_controls_active(active: bool) -> void:
+	_cast_hint.visible = active
+
+
+func _fit_cast_hint() -> void:
+	if _cast_text.is_empty() or _cast_hint.size.x <= 0:
+		return
+	# Break between actions, not in the middle of a shortcut like Right-click.
+	var font := _cast_hint.get_theme_font("font")
+	var width := font.get_string_size(_cast_text, HORIZONTAL_ALIGNMENT_LEFT, -1, _cast_hint.get_theme_font_size("font_size")).x
+	_cast_hint.text = _cast_text if width <= _cast_hint.size.x else _cast_text.replace(" · ", "\n")
 
 
 func _build_boss_banner() -> void:
@@ -220,8 +246,18 @@ func update_snapshot(snapshot: Dictionary) -> void:
 	var locale := str(GameApp.settings.get("language", "zh_CN"))
 	if locale != _last_locale:
 		_last_locale = locale
+		_last_cast_key = ""
 		_last_labels.clear()
 		_skill_descriptions.clear()
+	# Selection can change without a tick of the displayed clock or any
+	# other label change. A rejected cast keeps the spell selected.
+	var selected := not str(snapshot.get("selected_skill", "")).is_empty()
+	var cast_key := "hud.cast_cancel" if selected else "hud.cast_hint"
+	if cast_key != _last_cast_key:
+		_last_cast_key = cast_key
+		_cast_text = GameApp.text(cast_key)
+		_fit_cast_hint()
+		_cast_hint.add_theme_color_override("font_color", Color("ffe09a") if selected else Color("bfdceb"))
 	_update_skill_buttons(snapshot)
 	_update_boss_bar(snapshot)
 	var rate := int(GameApp.content.rules.get("simulation_tick_rate", 30))

@@ -131,7 +131,14 @@ if ($Configuration -eq 'Release') {
     } finally {
         $archive.Dispose()
     }
-    Write-Output "[BUILD] PASS: $outputPath and $archivePath"
+    # Use the download names so the same file can be uploaded with the assets.
+    $checksumPath = Join-Path $repository 'Builds\SHA256SUMS.txt'
+    $checksums = foreach ($asset in @($outputPath, $archivePath)) {
+        $digest = (Get-FileHash -LiteralPath $asset -Algorithm SHA256).Hash.ToLowerInvariant()
+        "$digest  $([IO.Path]::GetFileName($asset))"
+    }
+    [IO.File]::WriteAllLines($checksumPath, $checksums, [Text.Encoding]::ASCII)
+    Write-Output "[BUILD] PASS: $outputPath, $archivePath and $checksumPath"
 } else {
     Write-Output "[BUILD] PASS: $outputPath"
 }

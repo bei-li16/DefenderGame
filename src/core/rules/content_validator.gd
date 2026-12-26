@@ -6,6 +6,8 @@ const StageCatalog = preload("res://src/core/rules/stage_catalog.gd")
 const ResearchCatalog = preload("res://src/core/rules/research_catalog.gd")
 
 const REQUIRED_UI_KEYS: Array[String] = [
+	"menu.tactics", "menu.tactics.fire", "menu.tactics.ice", "menu.tactics.lightning",
+	"hud.tactical", "hud.cast_hint", "hud.cast_cancel",
 	"research.endless_growth", "research.endless_damage", "research.finite_growth", "research.defense_stats", "research.endless_short", "research.secondary_cap",
 	"stage.endless", "stage.previous_page", "stage.next_page", "stage.page_range", "stage.jump", "stage.jump_hint", "stage.endless_hint", "stage.plan_stats", "hud.wave_progress", "hud.spawn_window",
 	"skill.hit_stats", "skill.point_stats", "skill.area_stats", "skill.screen_stats", "skill.screen_target",

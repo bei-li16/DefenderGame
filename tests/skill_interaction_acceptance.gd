@@ -227,6 +227,11 @@ func _check_cursors_and_effects() -> void:
 		# event while awaiting a frame. Replay the pointer at the test point
 		# synchronously before checking the cursor, including after captures.
 		_enter_battlefield()
+		var hint := gameplay.find_child("CastHint", true, false) as Label
+		_expect(hint.text == app.call("text", "hud.cast_hint"), "idle controls appear at battle start")
+		_move_pointer(hint.get_global_rect().get_center(), false)
+		_expect(pointer_viewport.gui_get_hovered_control() == null, "cast hint passes pointer input to the battlefield")
+		_enter_battlefield()
 		_expect(gameplay.call("_pointer_cursor_kind") == "crosshair", "tier%d unselected uses crosshair" % tier)
 		for element in SkillCatalog.ELEMENTS:
 			var action := InputEventAction.new()
@@ -236,6 +241,7 @@ func _check_cursors_and_effects() -> void:
 			session.call("_physics_process", 1.0 / 30)
 			gameplay.call("_sync_pointer_cursor")
 			_expect(gameplay.call("_pointer_cursor_kind") == element, "%s tier%d selects magic cursor" % [element, tier])
+			_expect(hint.text == app.call("text", "hud.cast_cancel"), element + " selection shows cast controls")
 			if not DisplayServer.get_name().contains("headless"):
 				_expect(Input.mouse_mode == Input.MOUSE_MODE_HIDDEN, element + " custom cursor replaces OS arrow")
 			gameplay.queue_redraw()
@@ -252,15 +258,18 @@ func _check_cursors_and_effects() -> void:
 			session.call("queue_command", {"type": "cast_skill", "skill_id": selected, "x_milli": 1100000, "y_milli": 500000})
 			session.call("_physics_process", 1.0 / 30)
 			_expect(gameplay.call("_pointer_cursor_kind") == element, element + " failed cast keeps magic cursor")
+			_expect(hint.text == app.call("text", "hud.cast_cancel"), element + " failed cast keeps cast controls")
 			model.mana = model.max_mana
 			session.call("queue_command", {"type": "cast_skill", "skill_id": selected, "x_milli": 1100000, "y_milli": 500000})
 			session.call("_physics_process", 1.0 / 30)
 			_expect(gameplay.call("_pointer_cursor_kind") == "crosshair", element + " successful cast returns crosshair")
+			_expect(hint.text == app.call("text", "hud.cast_hint"), element + " successful cast restores hotkeys")
 			gameplay.call("_unhandled_input", action)
 			session.call("_physics_process", 1.0 / 30)
 			gameplay.call("_cancel_cast_drag")
 			session.call("_physics_process", 1.0 / 30)
 			_expect(gameplay.call("_pointer_cursor_kind") == "crosshair", element + " cancel returns crosshair")
+			_expect(hint.text == app.call("text", "hud.cast_hint"), element + " cancel restores hotkeys")
 		# HUD, out-of-window and focus-loss paths must not leak a hidden cursor.
 		var hud: Node = gameplay.get("_hud")
 		var skill_button: Control = hud.get("skill_buttons").values()[0]

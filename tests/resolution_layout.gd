@@ -47,11 +47,17 @@ func _check_window_scale(app: Node, gameplay_scene: PackedScene, menu_scene: Pac
 	var game := gameplay_scene.instantiate() as Node2D
 	root.add_child(game)
 	game.set_physics_process(false)
+	game.get("session").set_physics_process(false)
 	var status := game.find_child("StatusPanel", true, false) as Control
 	var readout := game.find_child("TacticalReadout", true, false) as Control
+	var hud: Control = game.get("_hud")
+	var hint := readout.find_child("CastHint", true, false) as Label
+	var stats: Label = hud.get("_tactical_label")
+	var snapshot: Dictionary = game.get("snapshot").duplicate(true)
 	var dock := game.find_child("SkillDock", true, false) as Control
 	var world := Vector2(1920, 1080)
-	for dimensions in [Vector2i(1280, 720), Vector2i(1366, 768), Vector2i(1920, 1080), Vector2i(2560, 1440), Vector2i(1280, 960), Vector2i(1680, 720)]:
+	var sizes := [Vector2i(1280, 720), Vector2i(1366, 768), Vector2i(1920, 1080), Vector2i(2560, 1440), Vector2i(1280, 960), Vector2i(1680, 720)]
+	for dimensions in sizes:
 		root.size = dimensions
 		for percent in range(85, 126, 5):
 			var factor := float(percent) / 100.0
@@ -66,19 +72,52 @@ func _check_window_scale(app: Node, gameplay_scene: PackedScene, menu_scene: Pac
 			_expect(is_equal_approx(root.content_scale_factor, factor) and dock.get_global_transform_with_canvas().get_scale().is_equal_approx(Vector2.ONE), label + " preserves HUD zoom")
 			_expect(visible_rect.encloses(dock.get_global_rect()) and visible_rect.encloses(status.get_global_rect()), label + " keeps both HUD corners accessible")
 			_expect(not readout.get_global_rect().intersects(status.get_global_rect()) and not readout.get_global_rect().intersects(dock.get_global_rect()), label + " separates the tactical readout")
+			# Use an identical clock and unchanged combat stats to exercise cache invalidation.
+			var clock_y := stats.global_position.y
+			for selected in ["fire_ball", ""]:
+				snapshot["selected_skill"] = selected
+				hud.call("update_snapshot", snapshot)
+				await process_frame
+				var key := "hud.cast_hint" if selected.is_empty() else "hud.cast_cancel"
+				_expect(hint.text.replace("\n", " · ") == app.call("text", key), label + " updates " + key)
+				_expect(is_equal_approx(clock_y, stats.global_position.y), label + " keeps clock stable")
+				_expect(visible_rect.encloses(readout.get_global_rect()) and readout.get_global_rect().encloses(hint.get_global_rect()), label + " contains cast controls")
+				_expect(not stats.get_global_rect().intersects(hint.get_global_rect()) and hint.get_line_count() <= 2 and hint.get_minimum_size().y <= hint.size.y, label + " fits both actions")
 			var physical := root.get_final_transform() * visible_rect
 			var fit := minf(root.size.x / world.x, root.size.y / world.y)
 			_expect((physical.size - world * fit).length() < 2.0 and (physical.get_center() - Vector2(root.size) * 0.5).length() < 2.0, label + " centers the letterboxed playfield")
+	app.get("settings")["language"] = "en_US" if locale == "zh_CN" else "zh_CN"
+	hud.call("update_snapshot", snapshot)
+	_expect(hint.text.replace("\n", " · ") == app.call("text", "hud.cast_hint"), "language change invalidates controls for an identical snapshot")
+	app.get("settings")["language"] = locale
 	game.free()
 	_expect(root.canvas_transform.is_equal_approx(Transform2D.IDENTITY), locale + " restores the menu canvas")
-	root.size = Vector2i(1280, 960)
 	var menu := menu_scene.instantiate() as Control
 	root.add_child(menu)
-	await process_frame
-	await process_frame
-	var overflow: Array[String] = []
-	_collect_out_of_bounds(menu, root.get_visible_rect(), overflow)
-	_expect(overflow.is_empty(), "%s menu at 125%%: %s" % [locale, overflow])
+	var tip := menu.find_child("TacticsTip", true, false) as Control
+	var text := menu.find_child("MenuTactics", true, false) as Label
+	var grid := menu.find_child("NavigationButtons", true, false) as Control
+	var exit_button := menu.find_child("QuitButton", true, false) as Control
+	var error := menu.find_child("LoadoutError", true, false) as Label
+	error.text = app.call("text", "feedback.save_failed")
+	for dimensions in sizes:
+		root.size = dimensions
+		for percent in range(85, 126, 5):
+			root.content_scale_factor = percent / 100.0
+			for show_error in [false, true]:
+				error.visible = show_error
+				await process_frame
+				await process_frame
+				var label := "%s menu %s %d%% error=%s" % [locale, dimensions, percent, show_error]
+				var overflow: Array[String] = []
+				_collect_out_of_bounds(menu, root.get_visible_rect(), overflow)
+				_expect(overflow.is_empty(), "%s %s" % [label, overflow])
+				_expect(text.text == app.call("text", "menu.tactics") and text.is_visible_in_tree() and tip.get_global_rect().encloses(text.get_global_rect()), label + " fits tactics")
+				_expect(grid.get_global_rect().end.y <= tip.global_position.y and tip.get_global_rect().end.y <= exit_button.global_position.y, label + " separates tactics from buttons")
+	menu.call("_show_tutorial")
+	_expect(menu.find_child("TacticsTip", true, false) == null, "tactics only appear on the home page")
+	menu.call("_show_main_navigation")
+	_expect(menu.find_children("TacticsTip", "", true, false).size() == 1, "back restores a single tactics row")
 	menu.free()
 	root.size = original_size
 

@@ -42,6 +42,7 @@ func _ready() -> void:
 	GameApp.audio.play_music("menu", float(GameApp.settings.get("music_volume", 0.65)))
 	GameApp.audio.set_ducked(false)
 	_build_layout()
+	resized.connect(_fit_main_navigation)
 	_show_main_navigation()
 	if GameApp.menu_destination == "research":
 		GameApp.menu_destination = ""
@@ -112,6 +113,7 @@ func _build_layout() -> void:
 	_loadout_error.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_loadout_error.add_theme_color_override("font_color", Color("ff8d7a"))
 	_loadout_error.visible = false
+	_loadout_error.visibility_changed.connect(_fit_main_navigation)
 	vertical.add_child(_loadout_error)
 
 	var body := HBoxContainer.new()
@@ -168,6 +170,7 @@ func _build_layout() -> void:
 
 func _show_main_navigation() -> void:
 	var stack := _new_content_stack(GameApp.text("menu.command"))
+	stack.name = "MainNavigation"
 	_identity_panel.visible = true
 	_content_panel.add_theme_stylebox_override("panel", UiTheme.empty())
 	var current_stage := int(GameApp.profile.get("highest_unlocked_stage", 1))
@@ -193,6 +196,7 @@ func _show_main_navigation() -> void:
 	boss_hint.add_theme_color_override("font_color", Color("e4b780"))
 	stack.add_child(boss_hint)
 	var navigation := GridContainer.new()
+	navigation.name = "NavigationButtons"
 	navigation.columns = 2
 	navigation.add_theme_constant_override("h_separation", 14)
 	navigation.add_theme_constant_override("v_separation", 14)
@@ -210,12 +214,67 @@ func _show_main_navigation() -> void:
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.pressed.connect(entry[1])
 		navigation.add_child(button)
-	var spacer := Control.new()
-	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	stack.add_child(spacer)
+	stack.add_child(_tactics_tip())
 	var quit_button := _button(GameApp.text("menu.quit"), 56)
+	quit_button.name = "QuitButton"
 	quit_button.pressed.connect(func() -> void: get_tree().quit())
 	stack.add_child(quit_button)
+	_fit_main_navigation()
+
+
+func _tactics_tip() -> VBoxContainer:
+	var tip := VBoxContainer.new()
+	tip.name = "TacticsTip"
+	tip.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tip.alignment = BoxContainer.ALIGNMENT_CENTER
+	tip.add_theme_constant_override("separation", 6)
+	var elements := HBoxContainer.new()
+	elements.alignment = BoxContainer.ALIGNMENT_CENTER
+	elements.add_theme_constant_override("separation", 32)
+	tip.add_child(elements)
+	for element in SpellIcons.ELEMENTS:
+		var pair := HBoxContainer.new()
+		pair.add_theme_constant_override("separation", 6)
+		elements.add_child(pair)
+		var icon := TextureRect.new()
+		icon.texture = SpellIcons.texture(element, 1)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.custom_minimum_size = Vector2(36, 36)
+		pair.add_child(icon)
+		var effect := Label.new()
+		effect.text = GameApp.text("menu.tactics." + element)
+		effect.add_theme_font_size_override("font_size", 19)
+		effect.add_theme_color_override("font_color", Color("f1dbab"))
+		effect.add_theme_constant_override("outline_size", 3)
+		effect.add_theme_color_override("font_outline_color", Color("161815"))
+		pair.add_child(effect)
+	var tactics := Label.new()
+	tactics.name = "MenuTactics"
+	tactics.text = GameApp.text("menu.tactics")
+	tactics.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tactics.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tactics.add_theme_font_size_override("font_size", 18)
+	tactics.add_theme_color_override("font_color", Color("d3ddd5"))
+	tactics.add_theme_constant_override("outline_size", 3)
+	tactics.add_theme_color_override("font_outline_color", Color("161815"))
+	tip.add_child(tactics)
+	return tip
+
+
+func _fit_main_navigation() -> void:
+	var stack := _content_margin.get_node_or_null("MainNavigation") as VBoxContainer
+	if stack == null:
+		return
+	# The header error consumes a separate row. At high zoom keep both the
+	# tactics and the quit action in the flow, without scaling the text down.
+	var compact := size.y < 960 or _loadout_error.visible
+	stack.add_theme_constant_override("separation", 8 if compact else 16)
+	var grid := stack.get_node("NavigationButtons") as GridContainer
+	grid.add_theme_constant_override("v_separation", 8 if compact else 14)
+	for button in grid.get_children():
+		button.custom_minimum_size.y = 60 if compact else 76
+	stack.get_node("ContinueButton").custom_minimum_size.y = 64 if compact else 76
 
 
 func _show_stage_select(page_index: int = -1, focus_stage: int = 0) -> void:

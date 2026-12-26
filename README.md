@@ -2,18 +2,25 @@
 
 《余烬守望》是一款 Windows x64 离线单机城防游戏。用弩机拦截敌群，搭配火、冰、雷三系法术守住城墙。每 10 关迎战一位首领，第 31 关起进入无尽关卡。
 
-## 下载 v1.8.2
+## 下载 v1.8.3
 
 | 文件 | 用途 |
 |---|---|
-| **[Windows x64 完整游戏包（ZIP）](https://github.com/bei-li16/DefenderGame/releases/download/v1.8.2/Aegis-of-Ember-1.8.2-Windows-x64.zip)** | 推荐下载。包含游戏、操作说明和许可文件。 |
-| [独立程序 DefenderGame.exe](https://github.com/bei-li16/DefenderGame/releases/download/v1.8.2/DefenderGame.exe) | 游戏资源已内嵌，无需安装 Godot 或另行下载 PCK。ZIP 已包含此程序。 |
-| [工程设计与软件架构（PDF）](https://github.com/bei-li16/DefenderGame/releases/download/v1.8.2/DefenderGame-design-architecture.pdf) | 中文，31 页，独立于游戏包。第 6 至 12 节介绍武器、法术、成长与存档，第 13 至 16 节介绍视听实现、性能对比与发行验证。 |
-| [SHA256SUMS.txt](https://github.com/bei-li16/DefenderGame/releases/download/v1.8.2/SHA256SUMS.txt) | 包含以上三个文件的 SHA-256 校验值，可按下文步骤逐个核对。 |
+| **[Windows x64 完整游戏包（ZIP）](https://github.com/bei-li16/DefenderGame/releases/download/v1.8.3/Aegis-of-Ember-1.8.3-Windows-x64.zip)** | 推荐下载。包含游戏、操作说明和许可文件。 |
+| [独立程序 DefenderGame.exe](https://github.com/bei-li16/DefenderGame/releases/download/v1.8.3/DefenderGame.exe) | 游戏资源已内嵌，无需安装 Godot 或另行下载 PCK。ZIP 已包含此程序。 |
+| [SHA256SUMS.txt](https://github.com/bei-li16/DefenderGame/releases/download/v1.8.3/SHA256SUMS.txt) | 包含本版 EXE 和 ZIP 的 SHA-256 校验值。 |
+
+[工程设计与软件架构（v1.8.2 中文 PDF）](https://github.com/bei-li16/DefenderGame/releases/download/v1.8.2/DefenderGame-design-architecture.pdf) 介绍武器、法术、成长、存档和性能测试。校验此文档请使用 [v1.8.2 校验清单](https://github.com/bei-li16/DefenderGame/releases/download/v1.8.2/SHA256SUMS.txt)。
 
 **首次运行**　建议先校验下载文件。将 ZIP 解压到有写入权限的新文件夹，运行 `DefenderGame.exe`。如果只下载了 EXE，也请将它放在可写目录中。
 
-**从 v1.8.1 升级**　先关闭游戏并备份旧目录的 `savedata/`。在首次启动新版前，将整个 `savedata/` 文件夹复制到新版 EXE 旁。请勿复制旧版 `DefenderGame.pck`。本版沿用存档格式 6，可继续原有进度。
+**从旧版升级**　先关闭游戏并备份旧目录的 `savedata/`。在首次启动新版前，将整个 `savedata/` 文件夹复制到新版 EXE 旁。请勿复制旧版 `DefenderGame.pck`。本版沿用存档格式 6，可继续原有进度。
+
+## v1.8.3 更新内容
+
+- **主菜单战术提示**　火焰灼烧、寒冰减速和雷电打断配有对应图标。需要节省魔力时，可在顶部切换到低阶法术。
+- **战斗操作提示**　未选法术时提示用 1、2、3 选技和 Esc 暂停。选中后提示左键拖动、松开施法，右键或 Esc 取消。暂停和结算时隐藏操作提示。
+- **界面适配**　中英文提示随可用空间调整排版，选技时保持战斗计时位置稳定。修复离开战斗场景后仍可能处理窗口失焦事件的问题。
 
 ## v1.8.2 更新内容
 
@@ -22,7 +29,7 @@
 - **操作与界面**　修正连续瞄准时的输入记录，解决界面缩放导致的战场裁切和留白。改进拖放施法、右键或 Esc 取消、移出窗口停射及失焦暂停。
 - **战斗反馈与性能**　强化首领攻击倒计时和危险区域提示，合并连续伤害数字，减少重复音效。优化碰撞查询和战斗快照，降低暂停及最小化时的 CPU 占用。完整游戏包比 v1.8.1 缩小约 14.7%。
 
-本版使用战斗配置 14，已验证第 1 至 100 关的连续成长路线，以及旧档震击长弓锻造和重启读档。详见 [百关成长实测](docs/growth-validation.md) 和 [v1.8.2 发布说明](https://github.com/bei-li16/DefenderGame/releases/tag/v1.8.2)。
+v1.8.2 和 v1.8.3 均使用战斗配置 14。v1.8.2 已验证第 1 至 100 关的连续成长路线，以及旧档震击长弓锻造和重启读档。详见 [百关成长实测](docs/growth-validation.md) 和 [v1.8.2 发布说明](https://github.com/bei-li16/DefenderGame/releases/tag/v1.8.2)。
 
 ## SHA-256 校验（Windows PowerShell）
 
@@ -31,6 +38,9 @@
 ```powershell
 Get-Content -LiteralPath .\SHA256SUMS.txt | ForEach-Object {
     $expected, $file = $_ -split '\s+', 2
+    if ($file -eq 'DefenderGame.exe' -and !(Test-Path -LiteralPath $file) -and (Test-Path -LiteralPath .\Windows\DefenderGame.exe)) {
+        $file = 'Windows\DefenderGame.exe'
+    }
     if (Test-Path -LiteralPath $file -PathType Leaf) {
         $actual = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
         if ($actual -eq $expected) { "通过  $file" } else { "不匹配  $file" }
@@ -114,6 +124,6 @@ $GodotConsole = 'D:\Software\Godot-4.7.2\Godot_v4.7.2-stable_win64_console.exe'
 & .\tools\build_windows.ps1 -Configuration Release -GodotConsole $GodotConsole
 ```
 
-构建脚本将独立 EXE 和便携 ZIP 输出到 `Builds/`。EXE、PCK 和 ZIP 不纳入 Git。发行文件见 [GitHub Releases](https://github.com/bei-li16/DefenderGame/releases)。
+正式构建生成 `Builds/Windows/DefenderGame.exe`、`Builds/Aegis-of-Ember-1.8.3-Windows-x64.zip` 和 `Builds/SHA256SUMS.txt`。在 `Builds/` 目录也可运行上面的校验命令。EXE、PCK 和 ZIP 不纳入 Git。发行文件见 [GitHub Releases](https://github.com/bei-li16/DefenderGame/releases)。
 
 工程设计文档提供 [TeX 源文件](docs/DefenderGame-design-architecture.tex) 和 [PDF 在线预览](docs/DefenderGame-design-architecture.pdf)。项目代码与原创内容采用 [MIT 许可](release/GAME_LICENSE.txt)。

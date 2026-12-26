@@ -107,9 +107,12 @@ func _run() -> void:
 	_expect(session.get("_pending_commands").size() == queued, "paused UI does not leak presses into the resumed battle")
 	var old_clock := float(gameplay.get("_elapsed_visual"))
 	gameplay.call("_process", 0.5)
+	var hint := gameplay.find_child("CastHint", true, false) as Label
+	_expect(not hint.is_visible_in_tree(), "pause suppresses active battle controls")
 	_expect(float(gameplay.get("_elapsed_visual")) == old_clock, "pause freezes battlefield animation")
 	gameplay.call("_resume_game")
 	gameplay.call("_process", 0.01)
+	_expect(hint.is_visible_in_tree(), "resume restores battle controls")
 	_expect(float(gameplay.get("_elapsed_visual")) > old_clock, "resume restarts presentation")
 	gameplay.call("_on_events", [{"type":"hit", "entity_id":11, "x_milli":800000, "y_milli":350000, "fatal":true}, {"type":"damage","entity_id":11,"amount":27,"source":"arrow"}, {"type":"damage","entity_id":11,"amount":24,"source":"arrow"}])
 	_expect(gameplay.get("effects")[-1].position == Vector2(800,350), "contact flash follows the swept hit coordinate")
@@ -117,6 +120,9 @@ func _run() -> void:
 
 	paused = false
 	root.remove_child(viewport)
+	# Window callbacks may outlive the old scene by one frame.
+	gameplay.call("_on_focus_lost")
+	_expect(not paused, "a detached battle cannot pause the next scene")
 	viewport.free()
 	app.set("profile", original_profile)
 	app.set("settings", original_settings)
