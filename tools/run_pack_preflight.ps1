@@ -41,13 +41,18 @@ New-Item -ItemType Directory -Force -Path $isolatedAppData | Out-Null
 $startupLog = Join-Path $preflightDirectory 'pack-startup.log'
 $previousAppData = $env:APPDATA
 $startupExit = 1
-Push-Location $preflightDirectory
+# With --main-pack, Godot can resolve res:// against the working directory
+# when an entry is missing from the pack. Never let a previous portable
+# startup's savedata influence the exclusion checks or the next launch.
+$runDirectory = Join-Path $isolatedAppData ([Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $runDirectory | Out-Null
+Push-Location $runDirectory
 try {
+    $env:APPDATA = $isolatedAppData
     & $GodotConsole --headless --main-pack $packPath --script $probeScript -- "--expected-git-sha=$gitSha"
     if ($LASTEXITCODE -ne 0) {
         throw 'The PCK content probe found missing, stale, or forbidden resources.'
     }
-    $env:APPDATA = $isolatedAppData
     & $GodotConsole --headless --main-pack $packPath --quit-after 60 --log-file $startupLog
     $startupExit = $LASTEXITCODE
 }
