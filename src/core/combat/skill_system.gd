@@ -161,14 +161,23 @@ static func damage_at_distance(skill: Dictionary, distance: float) -> int:
 
 static func apply_pulse(model, skill: Dictionary, target_x: int, target_y: int, events: Array[Dictionary]) -> void:
 	var hits: Array[Dictionary] = []
+	var direct := int(skill["radius_milli"])
+	var outer := int(skill["splash_radius_milli"])
+	var direct_squared := direct * direct
+	var outer_squared := outer * outer
 	for enemy in model.enemies:
 		if int(enemy["hp"]) <= 0:
 			continue
-		var distance := sqrt(float(model._distance_squared(enemy["x_milli"], enemy["y_milli"], target_x, target_y)))
-		var damage := damage_at_distance(skill, distance)
+		var squared := int(model._distance_squared(enemy["x_milli"], enemy["y_milli"], target_x, target_y))
+		var damage := int(skill["damage"])
+		var zone := "direct"
+		if squared > direct_squared:
+			if squared >= outer_squared:
+				continue
+			zone = "splash"
+			damage = damage_at_distance(skill, sqrt(float(squared)))
 		if damage <= 0:
 			continue
-		var zone := "direct" if distance <= int(skill["radius_milli"]) else "splash"
 		model._apply_enemy_damage(enemy, damage, str(skill["element"]), events)
 		events[-1]["skill_id"] = skill["id"]
 		events[-1]["hit_zone"] = zone
@@ -182,17 +191,22 @@ static func apply_pulse(model, skill: Dictionary, target_x: int, target_y: int, 
 	})
 
 
+# Fire spells and lava share one ticking burn. Refreshes cannot postpone a
+# pending pulse, and an expired spell cannot amplify a later moat ignition.
+static func apply_burn(enemy: Dictionary, source: Dictionary, duration: int) -> void:
+	var burning := int(enemy.get("burn_ticks", 0)) > 0
+	var damage := int(source["burn_damage"])
+	var interval := maxi(1, int(source["burn_interval_ticks"]))
+	enemy["burn_damage"] = maxi(int(enemy.get("burn_damage", 0)), damage) if burning else damage
+	enemy["burn_interval_ticks"] = interval
+	enemy["burn_counter"] = mini(int(enemy["burn_counter"]), interval) if burning else interval
+	enemy["burn_ticks"] = maxi(int(enemy.get("burn_ticks", 0)), duration)
+
+
 static func _apply_status(model, enemy: Dictionary, skill: Dictionary, events: Array[Dictionary]) -> void:
 	match str(skill["element"]):
 		"fire":
-			var burning := int(enemy.get("burn_ticks", 0)) > 0
-			enemy["burn_damage"] = maxi(int(enemy.get("burn_damage", 0)), int(skill["burn_damage"])) if burning else int(skill["burn_damage"])
-			enemy["burn_interval_ticks"] = int(skill["burn_interval_ticks"])
-			if not burning:
-				enemy["burn_counter"] = enemy["burn_interval_ticks"]
-			# Refresh duration and keep the strongest burn; repeated impacts do
-			# not create unlimited stacked DoTs or postpone the next burn tick.
-			enemy["burn_ticks"] = maxi(int(enemy.get("burn_ticks", 0)), model._resisted_ticks(enemy, int(skill["burn_duration_ticks"])))
+			apply_burn(enemy, skill, model._resisted_ticks(enemy, int(skill["burn_duration_ticks"])))
 			model._emit(events, "status", {"entity_id": enemy["entity_id"], "status": "burn", "ticks": enemy["burn_ticks"]})
 		"ice":
 			enemy["slow_permille"] = mini(int(enemy.get("slow_permille", 1000)), int(skill["slow_permille"]))

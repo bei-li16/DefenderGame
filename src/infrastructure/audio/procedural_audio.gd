@@ -8,6 +8,7 @@ const LEVELS := {"shot": 0.68, "hit": 0.56, "fire": 0.65, "ice": 0.60, "lightnin
 var _players: Array[AudioStreamPlayer] = []
 var _music_players: Array[AudioStreamPlayer] = []
 var _music_streams: Dictionary = {}
+var _music_workers: Dictionary = {}
 var _sounds: Dictionary = {}
 var _variants: Dictionary = {}
 var _variant_cursor: Dictionary = {}
@@ -15,6 +16,7 @@ var _voice_started := PackedInt64Array()
 var _last_play: Dictionary = {}
 var _active_music := 0
 var _music_volume := 0.65
+var _applied_music_volume := -1.0
 var _music_mix := 1.0
 var _duck := 1.0
 var _duck_target := 1.0
@@ -62,13 +64,28 @@ func _ready() -> void:
 	for kind in ["shot", "hit", "wall", "tower", "moat", "boss", "victory", "defeat", "reject", "ui"] + Bank.ELEMENT_KINDS:
 		_variants[kind] = Bank.effect_variants(kind)
 		_sounds[kind] = _variants[kind][0]
+	# Render once off the main thread. A cold boss cue must never stall
+	# gameplay. The worker owns its PCM and doesn't touch the scene tree.
 	for mood in ["menu", "battle", "boss"]:
-		_music_streams[mood] = Bank.music(mood)
+		var worker := Thread.new()
+		if worker.start(Bank.music.bind(mood), Thread.PRIORITY_LOW) == OK:
+			_music_workers[mood] = worker
+		else:
+			_music_streams[mood] = Bank.music(mood)
 
 
 func _process(delta: float) -> void:
-	if _disabled:
+	if not _music_workers.is_empty():
+		for mood in _music_workers.keys():
+			var worker: Thread = _music_workers[mood]
+			if not worker.is_alive():
+				_music_streams[mood] = worker.wait_to_finish()
+				_music_workers.erase(mood)
+				if mood == _mood:
+					_begin_music(mood)
+	if _disabled or (_music_mix == 1.0 and _duck == _duck_target and _music_volume == _applied_music_volume):
 		return
+	_applied_music_volume = _music_volume
 	_music_mix = minf(1.0, _music_mix + delta / 0.8)
 	_duck = move_toward(_duck, _duck_target, delta * 2)
 	for index in range(2):
@@ -84,9 +101,14 @@ static func gain_db(value: float) -> float:
 
 func play_music(mood: String, volume_linear: float = 0.65) -> void:
 	_music_volume = clampf(volume_linear, 0, 1)
-	if _disabled or not _music_streams.has(mood) or _mood == mood:
+	if _disabled or _mood == mood or mood not in ["menu", "battle", "boss"]:
 		return
 	_mood = mood
+	if _music_streams.has(mood):
+		_begin_music(mood)
+
+
+func _begin_music(mood: String) -> void:
 	_active_music = 1 - _active_music
 	_music_mix = 0.0
 	var player := _music_players[_active_music]
@@ -119,10 +141,21 @@ func stop_all() -> void:
 
 func shutdown() -> void:
 	stop_all()
+	_join_music_workers()
 	_sounds.clear()
 	_variants.clear()
 	_music_streams.clear()
 	_ambience_stream = null
+
+
+func _exit_tree() -> void:
+	_join_music_workers()
+
+
+func _join_music_workers() -> void:
+	for worker in _music_workers.values():
+		worker.wait_to_finish()
+	_music_workers.clear()
 
 
 func set_ambience(moat: bool, volume: float, suspended: bool) -> void:
@@ -138,7 +171,7 @@ func set_ambience(moat: bool, volume: float, suspended: bool) -> void:
 
 
 func stop_ambience() -> void:
-	if _ambience_player != null:
+	if _ambience_player != null and _ambience_player.stream != null:
 		_ambience_player.stop()
 		_ambience_player.stream = null
 
@@ -149,6 +182,8 @@ func play_ui(volume: float) -> void:
 
 func play_event(event: Dictionary, volume_linear: float = 1.0) -> void:
 	var kind := event_kind(event)
+	if kind.is_empty() or volume_linear <= 0.0 or _disabled:
+		return
 	# Recorded variants carry the timbre; pitch changes stay within 2.5%.
 	# Presentation variation never consumes the simulation's seeded RNG.
 	var variation := int(event.get("entity_id", 0)) + int(event.get("tick", 0)) * 7
@@ -179,8 +214,14 @@ static func event_kind(event: Dictionary) -> String:
 func _play(kind: String, volume: float, pitch: float = 1.0) -> void:
 	if _disabled or volume <= 0.0 or not _sounds.has(kind):
 		return
-	if not allow_event(kind, Time.get_ticks_msec()):
+	var now := Time.get_ticks_msec()
+	var gap := now - int(_last_play.get(kind, -100000))
+	if not allow_event(kind, now):
 		return
+	# Keep the first transient clear. Subsequent overlapping tails should
+	# leave headroom for the string, spell launch and incoming boss warning.
+	if kind in Bank.SAMPLED_KINDS and gap < 350:
+		volume *= lerpf(0.62 if kind in Bank.ELEMENT_KINDS else 0.76, 1.0, smoothstep(130, 350, gap))
 	# One bounded extra voice: defense cues cannot cut off the bow's pluck.
 	if kind in ["tower", "moat"]:
 		_defense_player.stream = _sounds[kind]

@@ -29,7 +29,7 @@ func start(config: Dictionary, stage_id: String, seed: int, profile: Dictionary,
 	_command_log.clear()
 	_event_log.clear()
 	if _started:
-		snapshot_changed.emit(_model.snapshot())
+		snapshot_changed.emit(_model.presentation_snapshot())
 	return result
 
 
@@ -37,19 +37,23 @@ func queue_command(command: Dictionary) -> void:
 	if not _started or _model.status != "running":
 		return
 	var logged := command.duplicate(true)
-	if str(command.get("type", "")) == "aim" and not _pending_commands.is_empty() and str(_pending_commands[-1].get("type", "")) == "aim":
-		# Aim commands emit no events and only the final target before a
-		# fire/cast command affects the simulation, so same-window aims
-		# collapse to the latest one without changing behavior or replay.
-		_pending_commands[-1] = logged
-		if logging_enabled and not _command_log.is_empty() and str(_command_log[-1].get("type", "")) == "aim":
-			_command_log[-1] = logged
-		return
+	var merge_aim: bool = logged.get("type") == "aim" and not _pending_commands.is_empty() \
+		and _pending_commands[-1].get("type") == "aim"
 	logged["queued_at_tick"] = _model.tick + 1
-	logged["sequence"] = _pending_commands.size()
-	_pending_commands.append(logged)
+	logged["sequence"] = _pending_commands.size() - int(merge_aim)
+	if merge_aim:
+		# Keep the original slot and any omitted axis. A shot or cast in
+		# between aims must see the position at that point in the queue.
+		logged.merge(_pending_commands[-1], false)
+		_pending_commands[-1] = logged
+	else:
+		_pending_commands.append(logged)
 	if logging_enabled:
-		_command_log.append(logged.duplicate(true))
+		if merge_aim and not _command_log.is_empty() and _command_log[-1].queued_at_tick == logged.queued_at_tick \
+				and _command_log[-1].sequence == logged.sequence:
+			_command_log[-1] = logged
+		else:
+			_command_log.append(logged)
 
 
 func current_snapshot() -> Dictionary:
@@ -88,8 +92,7 @@ func _physics_process(_delta: float) -> void:
 		if logging_enabled:
 			_event_log.append_array(events)
 		events_produced.emit(events)
-	var snapshot := _model.snapshot()
-	snapshot_changed.emit(snapshot)
+	snapshot_changed.emit(_model.presentation_snapshot())
 	if _model.status != "running" and not _finished_emitted:
 		_finished_emitted = true
 		run_finished.emit(_model.result())

@@ -14,6 +14,7 @@ const DefenseSystem = preload("res://src/core/combat/defense_system.gd")
 const STATUS_RUNNING := "running"
 const STATUS_VICTORY := "victory"
 const STATUS_DEFEAT := "defeat"
+const DEFAULT_AIM := Vector2i(1200000, 540000)
 const EVENT_ORDER := {
 	"spawn": 10,
 	"boss_warning": 11,
@@ -57,8 +58,8 @@ var current_wave: int = 0
 var enemies: Array[Dictionary] = []
 var projectiles: Array[Dictionary] = []
 var selected_skill: String = ""
-var aim_x_milli: int = 1200000
-var aim_y_milli: int = 540000
+var aim_x_milli: int = DEFAULT_AIM.x
+var aim_y_milli: int = DEFAULT_AIM.y
 var fire_down: bool = false
 var fire_cooldown: int = 0
 var skill_cooldowns: Dictionary = {}
@@ -126,10 +127,17 @@ func setup(game_config: Dictionary, stage_id: String, run_seed: int, player_prof
 	enemies.clear()
 	projectiles.clear()
 	selected_skill = ""
+	aim_x_milli = DEFAULT_AIM.x
+	aim_y_milli = DEFAULT_AIM.y
 	fire_down = false
 	fire_cooldown = 0
 	skill_cooldowns.clear()
-	defense_levels = profile_snapshot.get("upgrades", {}).duplicate(true)
+	# These normalized levels cannot change during a run. Rebuild on restart
+	# so simulation and HUD never consult another profile's upgrades.
+	defense_levels = {
+		"lava_moat": ResearchCatalog.level(config, profile_snapshot, "lava_moat"),
+		"magic_tower": ResearchCatalog.level(config, profile_snapshot, "magic_tower")
+	}
 	defense_cooldowns = {"lava_moat": 0, "magic_tower": 0}
 	spawn_queue.clear()
 	spawn_cursor = 0
@@ -167,24 +175,36 @@ func step(commands: Array) -> Array[Dictionary]:
 
 
 func snapshot() -> Dictionary:
-	# Shallow copies are sufficient: entity entries hold only scalars plus the
-	# "tags" array, and core never mutates a tags array in place after spawn.
-	# Presentation must treat the snapshot as read-only for this contract to hold.
-	var enemies_copy: Array[Dictionary] = []
-	for enemy in enemies:
-		enemies_copy.append(enemy.duplicate(false))
-	var projectiles_copy: Array[Dictionary] = []
-	for projectile in projectiles:
-		projectiles_copy.append(projectile.duplicate(false))
+	# The native array copy also isolates nested tags, resistances and
+	# hit_entity_ids. A later piercing hit must not change an earlier frame.
+	return _snapshot_with_projectiles(projectiles.duplicate(true))
+
+
+func presentation_snapshot() -> Dictionary:
+	# Damage, status payloads and hit histories stay in the simulation.
+	# Debuggers and tests can request the complete state through snapshot().
+	var bolts: Array[Dictionary] = []
+	for p in projectiles:
+		bolts.append({
+			"entity_id": p.entity_id, "weapon_id": p.get("weapon_id", weapon_id),
+			"x_milli": p.x_milli, "y_milli": p.y_milli,
+			"vx_milli": p.vx_milli, "vy_milli": p.vy_milli
+		})
+	return _snapshot_with_projectiles(bolts)
+
+
+func _snapshot_with_projectiles(bolts: Array[Dictionary]) -> Dictionary:
 	return {
 		"tick": tick,
 		"status": status,
 		"stage_id": str(stage.get("id", "")),
 		"stage_number": int(stage.get("number", 0)),
-	"run_id": run_id,
-	"weapon_id": weapon_id,
-	"attack_stats": attack_stats.duplicate(true),
-	"weapon_name_key": str(weapon.get("name_key", "weapon.basic_bow")),
+		"run_id": run_id,
+		"weapon_id": weapon_id,
+		"attack_stats": attack_stats.duplicate(true),
+		"weapon_name_key": str(weapon.get("name_key", "weapon.basic_bow")),
+		"aim_x_milli": aim_x_milli,
+		"aim_y_milli": aim_y_milli,
 		"wall_hp": wall_hp,
 		"wall_max_hp": wall_max_hp,
 		"mana": mana,
@@ -202,16 +222,16 @@ func snapshot() -> Dictionary:
 		"spawned": spawn_cursor,
 		"spawn_total": spawn_queue.size(),
 		"selected_skill": selected_skill,
-	"skill_cooldowns": skill_cooldowns.duplicate(true),
-	"skill_loadout": skill_loadout.duplicate(true),
-	"skill_definitions": _equipped_skill_definitions.duplicate(true),
-	"falling_spells": SkillSystem.falling_snapshot(self),
-	"defenses": {
-		"lava_moat_level": _upgrade_level("lava_moat"),
-		"magic_tower_level": _upgrade_level("magic_tower")
-	},
-		"enemies": enemies_copy,
-		"projectiles": projectiles_copy
+		"skill_cooldowns": skill_cooldowns.duplicate(),
+		"skill_loadout": skill_loadout.duplicate(),
+		"skill_definitions": _equipped_skill_definitions.duplicate(true),
+		"falling_spells": SkillSystem.falling_snapshot(self),
+		"defenses": {
+			"lava_moat_level": _upgrade_level("lava_moat"),
+			"magic_tower_level": _upgrade_level("magic_tower")
+		},
+		"enemies": enemies.duplicate(true),
+		"projectiles": bolts
 	}
 
 
@@ -404,7 +424,7 @@ func _update_enemies(events: Array[Dictionary]) -> void:
 					# dealing direct wall damage: moat and tower go dark for a
 					# configured window, which threatens upgraded defense builds.
 					var freeze_ticks := maxi(1, int(enemy.get("special_freeze_ticks", 75)))
-					for defense_id in defense_cooldowns.keys():
+					for defense_id in defense_cooldowns:
 						defense_cooldowns[defense_id] = maxi(int(defense_cooldowns[defense_id]), freeze_ticks)
 				else:
 					_damage_wall(special_damage, "boss_special", enemy["entity_id"], events)
@@ -496,13 +516,15 @@ func _regenerate_mana(events: Array[Dictionary]) -> void:
 func _tick_cooldowns() -> void:
 	if fire_cooldown > 0:
 		fire_cooldown -= 1
-	for skill_id in skill_cooldowns.keys():
+	for skill_id in skill_cooldowns:
 		skill_cooldowns[skill_id] = maxi(0, int(skill_cooldowns[skill_id]) - 1)
-	for defense_id in defense_cooldowns.keys():
+	for defense_id in defense_cooldowns:
 		defense_cooldowns[defense_id] = maxi(0, int(defense_cooldowns[defense_id]) - 1)
 
 
 func _upgrade_level(upgrade_id: String) -> int:
+	if defense_levels.has(upgrade_id):
+		return int(defense_levels[upgrade_id])
 	return ResearchCatalog.level(config, profile_snapshot, upgrade_id)
 
 

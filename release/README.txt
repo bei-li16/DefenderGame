@@ -1,5 +1,5 @@
 AEGIS OF EMBER / 余烬守望
-Version 1.8.1-windows - Windows x86_64
+Version 1.8.2-windows - Windows x86_64
 
 An offline, single-player castle defense game. No account, server, payment,
 telemetry, or mandatory network connection is used.
@@ -17,7 +17,14 @@ Do not place an older DefenderGame.pck beside the new executable.
 升级前关闭游戏并备份 savedata，再将存档复制到新版本的解压目录。
 请勿将旧 DefenderGame.pck 放入新目录。此版本未进行数字签名。
 
-VERSION 1.8.1 / 本版更新（config13 / schema6）
+VERSION 1.8.2 / 本版更新（config14 / schema6）
+Agility now improves every Phantom Bow level. Burn effects expire correctly.
+Piercing shots register multiple contacts. Boss warnings and damage labels
+stay visible in crowded battles. Portable saves remain compatible.
+幻影长弓每级敏捷都能提高射速。修复燃烧续期、穿透漏判与连续瞄准记录。
+优化首领预警、飘字和研究面板，兼容原有存档。
+
+VERSION 1.8.1 / 上一版更新（config13 / schema6）
 Each bow now fires its own fixed bolt design: gold, red, green or cyan.
 Critical hits and poison no longer recolor bolts in flight.
 四弓分别使用金、红、绿、青制式箭矢；暴击和毒伤不再改变飞行箭颜色。

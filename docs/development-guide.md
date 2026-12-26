@@ -1,6 +1,6 @@
 # Windows / Godot 开发指南
 
-文档日期：2026-10-03（源码 1.8.1）
+文档日期 2026-12-26（源码 1.8.2）
 
 分支：`windows-godot`
 
@@ -191,7 +191,7 @@ user://diagnostics/
 & .\tools\check_release_readiness.ps1
 ```
 
-它会执行 PCK 预检，并将结果汇总到 `Builds/ReleaseReadiness/release-readiness.json`。当前1.8.1发行必须从最终干净提交重新构建；历史本地预览通过门禁不能替代本次正式构建。未满足条件或跳过动态预检时返回退出码 2；`-SkipPackPreflight` 只检查静态材料，不产生发布就绪结论。
+它会执行 PCK 预检，并将结果汇总到 `Builds/ReleaseReadiness/release-readiness.json`。正式发行需要从最终干净提交重新构建。未满足条件或跳过动态预检时返回退出码 2。`-SkipPackPreflight` 只检查静态材料。
 
 ## 三系特效专项
 
@@ -211,7 +211,21 @@ user://diagnostics/
 
 历史记录：9月27日动画本地预览快照为 `8f3488752fbd463c0a8b1e989e120d9abdc11362`，当时生成 `Builds/Windows/DefenderGame.exe` 和 `Builds/Aegis-of-Ember-creature-animation-Windows-x64.zip`。完整门禁、包资源、EXE图形与启动通过，历史证据见 `Builds/creature-review/verification.json`。已发布v1.7.1对应 `7bf7e38`，不含此动画增量；勿混用包名和验证结果。
 
-1.8.1正式构建输出 `Builds/Windows/DefenderGame.exe` 与 `Builds/Aegis-of-Ember-1.8.1-Windows-x64.zip`；最终日志与SHA-256保存到 `Builds/Release-1.8.1/`，`Builds/latest-rebuild.json`追踪最新交付。发布EXE、便携ZIP与SHA256SUMS.txt；源代码提交不包含这些构建产物。
+1.8.2 本地构建输出 `Builds/Windows/DefenderGame.exe` 与 `Builds/Aegis-of-Ember-1.8.2-Windows-x64.zip`。验收后在 Builds 下生成 SHA256SUMS.txt 和 latest-rebuild.json，记录同版文件、校验值、提交和发布状态。构建产物不进 Git。
+
+### 隔离实测和清理
+
+在独立、干净的 Git 工作树中设置测试用 APPDATA，复制对应 Godot 导出模板后执行下列命令。测量期间让测试程序独占前台。保持每个目录只有一个 Godot 任务。每次给测量脚本一个全新输出目录，避免覆盖旧数据。基线可从新版工作树调用同一脚本并指定旧工作树的路径。
+
+```powershell
+./tools/measure_release.ps1 -GodotConsole $GodotConsole -OutputDirectory "$PWD/Builds/Measurement"
+& $GodotConsole --headless --path . --script res://tests/combat_integrity_acceptance.gd -- --benchmark
+& $GodotConsole --headless --path . --script res://tests/growth_acceptance.gd -- --full
+```
+
+测量程序在 Windows Release 中临时替换入口场景。实际菜单和战斗每轮预热 1 秒、采样 2.5 秒，循环三轮，每轮切换存档。固定 1920×1080、高画质、垂直同步、种子 8301。普通战斗放置 8 敌，密集战斗放置 100 敌，技能与首领场放置 18 敌，使用高血量移动靶维持负载。每秒 30 步，最高每秒 15 轮、每轮 5 箭。该探针的 step95 包括会话更新、快照和同步信号。静止箭测试另用 performance_stress.gd。
+
+帧数据写入 frames.json，PowerShell 每隔约 85 毫秒采样 process.csv。按轮次与场景分组，以总 CPU 秒增量除以墙钟秒增量和逻辑处理器数计算整机占比。暂停与最小化时的循环次数不能代表渲染帧率。运行 clean_builds.ps1 默认预演，核对清单后加 `-Apply` 执行。实验工作树、含存档目录和未知文件必须单独核实归属。
 
 总设计源文件与交付PDF位于 `docs/DefenderGame-design-architecture.tex` / `.pdf`。编辑时使用内置LaTeX源编辑与预览；若本机内置编译器不可用，可使用已安装的XeLaTeX导出。源文件无外部图片，使用Windows字体及ctex。以下命令在仓库根目录串行执行两遍，再检查日志与整本文档渲染：
 

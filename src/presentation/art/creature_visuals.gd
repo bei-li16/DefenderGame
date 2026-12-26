@@ -16,11 +16,21 @@ func sync(enemies: Array) -> void:
 		present[id] = true
 		var target := Vector2(float(enemy["x_milli"]), float(enemy["y_milli"])) / 1000.0
 		if not actors.has(id):
-			actors[id] = {"enemy": enemy.duplicate(true), "clock": float(id % 17) * 0.19, "attack": 0.0, "special": 0.0, "hurt": 0.0, "flash": 0.0, "age": 0.0, "position": target}
+			actors[id] = {"clock": float(id % 17) * 0.19, "attack": 0.0, "special": 0.0, "hurt": 0.0, "flash": 0.0, "age": 0.0, "position": target}
 		actors[id]["from"] = actors[id]["position"]
 		actors[id]["target"] = target
 		actors[id]["blend"] = 0.0
-		actors[id]["enemy"] = enemy.duplicate(true)
+		# Keep local, writable animation data independent of the snapshot.
+		# Do not copy all combat attributes and resistance tables per actor.
+		actors[id]["enemy"] = {
+			"entity_id": id, "enemy_id": enemy.get("enemy_id", ""), "tags": enemy.get("tags", []).duplicate(),
+			"x_milli": enemy.x_milli, "y_milli": enemy.y_milli, "attack_x_milli": enemy.get("attack_x_milli", 350000),
+			"attack_interval_ticks": enemy.get("attack_interval_ticks", 25), "attack_cooldown": enemy.get("attack_cooldown", 25),
+			"special": enemy.get("special", ""), "special_interval_ticks": enemy.get("special_interval_ticks", 0),
+			"special_counter": enemy.get("special_counter", 0), "freeze_ticks": enemy.get("freeze_ticks", 0),
+			"stun_ticks": enemy.get("stun_ticks", 0), "slow_ticks": enemy.get("slow_ticks", 0),
+			"slow_permille": enemy.get("slow_permille", 1000)
+		}
 	for id in actors.keys():
 		if not present.has(id):
 			actors.erase(id)
@@ -54,7 +64,8 @@ func event(value: Dictionary) -> void:
 
 
 func advance(delta: float) -> void:
-	for actor in actors.values():
+	for id in actors:
+		var actor: Dictionary = actors[id]
 		var enemy: Dictionary = actor["enemy"]
 		actor["blend"] = minf(1.0, float(actor["blend"]) + delta * 30.0)
 		actor["position"] = (actor["from"] as Vector2).lerp(actor["target"], float(actor["blend"]))
@@ -65,8 +76,9 @@ func advance(delta: float) -> void:
 		var speed := float(enemy.get("slow_permille", 1000)) / 1000.0 if int(enemy.get("slow_ticks", 0)) > 0 else 1.0
 		actor["clock"] = float(actor["clock"]) + delta * speed
 		# Slow affects gait only. Recovery follows the real attack interval.
-		for timer in ["attack", "special", "hurt"]:
-			actor[timer] = maxf(0.0, float(actor[timer]) - delta)
+		actor.attack = maxf(0.0, actor.attack - delta)
+		actor.special = maxf(0.0, actor.special - delta)
+		actor.hurt = maxf(0.0, actor.hurt - delta)
 	for index in range(retired.size() - 1, -1, -1):
 		retired[index]["death"] = float(retired[index]["death"]) + delta
 		if float(retired[index]["death"]) >= Motion.death_seconds(retired[index]["enemy"]):
@@ -74,8 +86,8 @@ func advance(delta: float) -> void:
 
 
 func draw_ground(canvas: CanvasItem, detail: float) -> void:
-	for actor in actors.values():
-		Effects.telegraph(canvas, actor, detail)
+	for id in actors:
+		Effects.telegraph(canvas, actors[id], detail)
 
 
 func draw_enemy(canvas: CanvasItem, enemy: Dictionary) -> void:

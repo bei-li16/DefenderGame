@@ -35,6 +35,25 @@ const REQUIRED_PATHS: Array[String] = [
 ]
 
 const EXCLUDED_PATHS: Array[String] = [
+	"res://savedata/slot_1.json",
+	"res://savedata/settings.json",
+	"res://tests/release_scenarios.gd",
+	"res://performance_entry.gd",
+	"res://Gamematerials/Environment/ballista-v3.png",
+	"res://Gamematerials/战斗场地背景.png",
+	"res://Gamematerials/熔岩沟场景变体.png",
+	"res://Gamematerials/主城墙.png",
+	"res://Gamematerials/主城墙new.png",
+	"res://Gamematerials/箭矢投射物.png",
+	"res://Gamematerials/红蜗牛龟.png",
+	"res://Gamematerials/红拳石怪.png",
+	"res://Gamematerials/粉色触手怪.png",
+	"res://Gamematerials/刺猬球怪.png",
+	"res://Gamematerials/法师怪.png",
+	"res://Gamematerials/飞行怪.png",
+	"res://Gamematerials/红龙Boss.png",
+	"res://Gamematerials/岩石巨人Boss.png",
+	"res://Gamematerials/巨型触手领主Boss.png",
 	"res://tests/run_all.gd",
 	"res://tests/fortress_art_acceptance.gd",
 	"res://tests/production_ui_acceptance.gd",
@@ -61,7 +80,7 @@ func _initialize() -> void:
 			failures.append("missing:" + path)
 	var audio_count := 0
 	var bolts := load("res://Gamematerials/Weapons/bolts-v1.png") as Texture2D
-	if bolts == null or bolts.get_size() != Vector2(1536, 1024):
+	if bolts == null or bolts.get_size() != Vector2(768, 512):
 		failures.append("missing_or_invalid_bolt_atlas")
 	for kind in ["shot", "hit", "fire", "ice", "lightning", "fire_launch", "ice_launch", "lightning_launch"]:
 		for variant in range(1, 4):
@@ -83,6 +102,13 @@ func _initialize() -> void:
 	for path in EXCLUDED_PATHS:
 		if _path_exists(path):
 			failures.append("unexpected:" + path)
+	for folder in ["savedata", "参考", "tests", "tools", "docs", "Builds"]:
+		if DirAccess.dir_exists_absolute("res://" + folder):
+			failures.append("unexpected_directory:" + folder)
+	for file in DirAccess.get_files_at("res://.godot/imported"):
+		for forbidden in EXCLUDED_PATHS:
+			if file.begins_with(forbidden.get_file() + "-"):
+				failures.append("unexpected_import:" + file)
 
 	var manifest_text := FileAccess.get_file_as_string("res://content/build/build-manifest.json")
 	var manifest: Variant = JSON.parse_string(manifest_text)

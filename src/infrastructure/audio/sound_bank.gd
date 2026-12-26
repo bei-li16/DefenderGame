@@ -16,17 +16,24 @@ static func music(mood: String) -> AudioStreamWAV:
 	bytes.resize(samples * 2)
 	var roots := [45, 41, 48, 43]
 	var melody := [12, 19, 24, 19, 15, 19, 22, 19]
+	# One frequency lookup per authored step, not per output sample.
+	var root_hz := PackedFloat64Array()
+	var notes := PackedFloat64Array()
+	for key in roots:
+		root_hz.append(_hz(key))
+		for offset in melody:
+			notes.append(_hz(key + offset))
 	for index in range(samples):
 		var t := float(index) / RATE
 		var bar := mini(3, int(t / (beat * 4)))
 		var local := fmod(t, beat * 4)
-		var root := _hz(roots[bar])
+		var root := root_hz[bar]
 		var attack := minf(1.0, local / 0.10) * minf(1.0, (beat * 4 - local) / 0.18)
 		var third := root * (1.189207 if bar == 0 else 1.259921)
 		var pad := (sin(TAU * root * t) + sin(TAU * third * t) * 0.40 + sin(TAU * root * 1.5 * t) * 0.35) * attack * 0.075
 		var step := int(local / (beat * 0.5)) % 8
 		var note_t := fmod(local, beat * 0.5)
-		var note := _hz(roots[bar] + melody[step])
+		var note := notes[bar * 8 + step]
 		var pluck := sin(TAU * note * note_t) * exp(-note_t * 10.0) * minf(1.0, note_t / 0.006) * 0.075
 		var bass := sin(TAU * root * 0.5 * t) * attack * 0.05
 		var drum := 0.0
@@ -38,7 +45,7 @@ static func music(mood: String) -> AudioStreamWAV:
 		if mood == "boss":
 			pluck += sin(TAU * note * 0.5 * note_t) * exp(-note_t * 8) * 0.04
 		var edge := minf(1.0, t / 0.01) * minf(1.0, (duration - t) / 0.02)
-		_write(bytes, index, (pad + pluck + bass + drum) * edge)
+		bytes.encode_s16(index * 2, clampi(int((pad + pluck + bass + drum) * edge * 32767), -32767, 32767))
 	return _stream(bytes, true)
 
 static func effect(kind: String) -> AudioStreamWAV:

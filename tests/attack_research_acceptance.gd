@@ -273,9 +273,12 @@ func _check_validator() -> void:
 	_expect(Validator.validate(config).is_empty(), "primary attack configuration validates")
 	var fallback: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://content/config/game_rules_fallback.json"))
 	_expect(Validator.validate(fallback).is_empty(), "fallback configuration validates")
+	for key in config:
+		if key not in ["source", "ruleset_version"]:
+			_expect(config[key] == fallback.get(key), str(key) + " gameplay data agrees with fallback")
 	for id in Attack.IDS:
 		_expect(Attack.find(config, id) == Attack.find(fallback, id), str(id) + " is identical in fallback")
-	for issue in ["missing_node", "wrong_parent", "duplicate_parent", "missing_page", "bad_threshold", "zero_tick", "oversized_volley", "damage_regression", "bad_chance"]:
+	for issue in ["missing_node", "wrong_parent", "duplicate_parent", "missing_page", "bad_threshold", "zero_tick", "oversized_volley", "damage_regression", "bad_chance", "wasted_agility", "lost_burn"]:
 		var broken := config.duplicate(true)
 		match issue:
 			"missing_node": broken["upgrades"].erase(Attack.find(broken, "poisoned_arrow"))
@@ -287,6 +290,8 @@ func _check_validator() -> void:
 			"oversized_volley": Attack.find(broken, "multiple_arrows")["level_effects"][1]["projectile_count"] = 6
 			"damage_regression": Attack.find(broken, "multiple_arrows")["level_effects"][1]["damage_permille"] = 1
 			"bad_chance": Attack.find(broken, "power_shot")["chance_per_level"] = -1
+			"wasted_agility": broken.weapons[3].interval_ticks = 7
+			"lost_burn": broken.defenses.lava_moat.burn_duration_ticks = 1
 		_expect(not Validator.validate(broken).is_empty(), "validator rejects " + issue)
 
 

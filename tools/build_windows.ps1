@@ -24,7 +24,7 @@ if ($LASTEXITCODE -ne 0) {
     throw 'Content validation failed; Windows export was not attempted.'
 }
 
-foreach ($testScript in @('res://tests/run_all.gd', 'res://tests/endless_stages_acceptance.gd', 'res://tests/endless_research_acceptance.gd', 'res://tests/attack_research_acceptance.gd', 'res://tests/bolt_presentation_acceptance.gd', 'res://tests/weapon_forge_acceptance.gd', 'res://tests/skill_interaction_acceptance.gd', 'res://tests/presentation_polish_acceptance.gd', 'res://tests/elemental_vfx_acceptance.gd', 'res://tests/combat_audio_acceptance.gd', 'res://tests/fortress_art_acceptance.gd', 'res://tests/creature_animation_acceptance.gd', 'res://tests/production_ui_acceptance.gd', 'res://tests/resolution_layout.gd', 'res://tests/stage_autoplay.gd', 'res://tests/save_slot_acceptance.gd')) {
+foreach ($testScript in @('res://tests/run_all.gd', 'res://tests/combat_integrity_acceptance.gd', 'res://tests/player_journey_acceptance.gd', 'res://tests/inputmap_acceptance.gd', 'res://tests/endless_stages_acceptance.gd', 'res://tests/endless_research_acceptance.gd', 'res://tests/attack_research_acceptance.gd', 'res://tests/bolt_presentation_acceptance.gd', 'res://tests/weapon_forge_acceptance.gd', 'res://tests/skill_interaction_acceptance.gd', 'res://tests/presentation_polish_acceptance.gd', 'res://tests/elemental_vfx_acceptance.gd', 'res://tests/combat_audio_acceptance.gd', 'res://tests/fortress_art_acceptance.gd', 'res://tests/creature_animation_acceptance.gd', 'res://tests/production_ui_acceptance.gd', 'res://tests/resolution_layout.gd', 'res://tests/stage_autoplay.gd', 'res://tests/save_slot_acceptance.gd')) {
     & $GodotConsole --headless --path $repository --script $testScript
     if ($LASTEXITCODE -ne 0) {
         throw "Required headless test failed: $testScript"
@@ -99,7 +99,14 @@ if ($Configuration -eq 'Release') {
     Copy-Item -LiteralPath $releaseReadme -Destination $packagedReadme -Force
     Copy-Item -LiteralPath $gameLicense -Destination $packagedGameLicense -Force
     Copy-Item -LiteralPath $godotCopyright -Destination $packagedGodotCopyright -Force
-    $archivePath = Join-Path $repository 'Builds\Aegis-of-Ember-1.8.1-Windows-x64.zip'
+    $versionLine = Select-String -LiteralPath (Join-Path $repository 'project.godot') -Pattern '^config/version="(\d+\.\d+\.\d+)-windows"$'
+    if (-not $versionLine) { throw 'Missing Windows version in project.godot.' }
+    $version = $versionLine.Matches[0].Groups[1].Value
+    $pe = (Get-Item -LiteralPath $outputPath).VersionInfo
+    if ($pe.FileVersion -ne "$version.0" -or $pe.ProductVersion -ne "$version.0") {
+        throw 'Exported Windows versions differ from project.godot.'
+    }
+    $archivePath = Join-Path $repository "Builds\Aegis-of-Ember-$version-Windows-x64.zip"
     if (Test-Path -LiteralPath $archivePath -PathType Leaf) {
         Remove-Item -LiteralPath $archivePath -Force
     }

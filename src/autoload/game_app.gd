@@ -35,6 +35,7 @@ var menu_destination: String = ""
 var initialized_ok: bool = false
 var initialization_error: Dictionary = {}
 var audio: DefenderProceduralAudio
+var _battlefield_visible := false
 
 
 func _ready() -> void:
@@ -510,6 +511,18 @@ func _apply_settings(apply_window: bool = true) -> void:
 			if resolution_parts.size() == 2:
 				DisplayServer.window_set_size(Vector2i(int(resolution_parts[0]), int(resolution_parts[1])))
 	get_tree().root.content_scale_factor = clampf(float(settings.get("ui_scale", 1.0)), 0.85, 1.25)
+	if _battlefield_visible:
+		set_battlefield_visible(true)
+
+
+func set_battlefield_visible(visible: bool) -> void:
+	# The HUD lives on a separate CanvasLayer. Undo the UI zoom only on
+	# the playfield so all 1920 x 1080 world units remain visible and
+	# get_global_mouse_position() maps back to those same world units.
+	_battlefield_visible = visible
+	var window := get_tree().root
+	var scale_factor := 1.0 / window.content_scale_factor if visible else 1.0
+	window.canvas_transform = Transform2D.IDENTITY.scaled(Vector2.ONE * scale_factor)
 
 
 func _default_profile() -> Dictionary:

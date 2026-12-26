@@ -675,6 +675,19 @@ func _test_defenses(source_config: Dictionary) -> void:
 		if str(event.get("type", "")) == "defense_attack":
 			second_attacks += 1
 	_expect(second_attacks == 0, "defense cooldown blocks an immediate second strike")
+	var target: Dictionary = defense_model.enemies[0]
+	var moat: Dictionary = source_config["defenses"]["lava_moat"]
+	target.merge({"burn_ticks": 30, "burn_damage": 41, "burn_counter": 1}, true)
+	defense_model.defense_cooldowns["lava_moat"] = 0
+	defense_model.call("_update_defenses", second_events)
+	_expect(target["burn_counter"] == 1 and target["burn_damage"] == 41, "moat refresh keeps the active spell's next pulse and potency")
+	var before_burn := int(target["hp"])
+	defense_model.step([])
+	_expect(int(target["hp"]) == before_burn - 41 + int(target["armor"]), "stronger burn actually ticks on the next simulation step")
+	target["burn_ticks"] = 0
+	defense_model.defense_cooldowns["lava_moat"] = 0
+	defense_model.call("_update_defenses", second_events)
+	_expect(target["burn_damage"] == moat["burn_damage"] and target["burn_counter"] == moat["burn_interval_ticks"], "moat cannot revive a stronger expired fire spell")
 
 
 func _test_frost_nova_freezes_defenses(source_config: Dictionary) -> void:

@@ -1,6 +1,6 @@
 {
-  "config_version": 13,
-  "ruleset_version": "aegis-windows-bolt-cadence-v1",
+  "config_version": 14,
+  "ruleset_version": "aegis-windows-growth-v1",
   "source": "Windows offline 1.0 tuning derived from the Defender II requirements",
   "simulation_tick_rate": 30,
   "rules": {
@@ -182,7 +182,7 @@
       "unlock_stage": 15,
       "forge_upgrade_id": "forge_phantom_bow",
       "damage": 40,
-      "interval_ticks": 7,
+      "interval_ticks": 8,
       "min_interval_ticks": 2,
       "projectile_speed_milli_per_tick": 62000,
       "collision_radius_milli": 24000,

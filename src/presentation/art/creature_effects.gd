@@ -9,12 +9,27 @@ const Castle = preload("res://src/presentation/art/castle_view.gd")
 const COLORS := {"war_cry": Color("ff9a46"), "frost_nova": Color("92e8ff"), "storm_surge": Color("d59bff")}
 
 
+static var _shadow_mesh: ArrayMesh
+
+
 static func shadow(canvas: CanvasItem, center: Vector2, width: float, opacity: float) -> void:
-	var points := PackedVector2Array()
-	for i in range(20):
-		var angle := float(i) * TAU / 20.0
-		points.append(center + Vector2(cos(angle) * width, sin(angle) * width * 0.17))
-	canvas.draw_colored_polygon(points, Color(0.025, 0.02, 0.04, opacity * 0.3))
+	# Cache the triangulation as well as the ellipse. CanvasItem transforms
+	# (including camera shake) still apply to every instance.
+	if _shadow_mesh == null:
+		var vertices := PackedVector3Array()
+		var indices := PackedInt32Array()
+		for i in range(20):
+			var angle := float(i) * TAU / 20.0
+			vertices.append(Vector3(cos(angle), sin(angle) * 0.17, 0))
+			if i >= 2:
+				indices.append_array(PackedInt32Array([0, i - 1, i]))
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = vertices
+		arrays[Mesh.ARRAY_INDEX] = indices
+		_shadow_mesh = ArrayMesh.new()
+		_shadow_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	canvas.draw_mesh(_shadow_mesh, null, Transform2D(0, Vector2.ONE * width, 0, center), Color(0.025, 0.02, 0.04, opacity * 0.3))
 
 
 static func telegraph(canvas: CanvasItem, actor: Dictionary, detail: float) -> void:
@@ -34,7 +49,13 @@ static func telegraph(canvas: CanvasItem, actor: Dictionary, detail: float) -> v
 	for i in range(33):
 		var angle := float(i) * TAU / 32.0
 		points.append(feet + Vector2(cos(angle) * 108, sin(angle) * 28))
-	canvas.draw_polyline(points, Color(tint, charge * 0.65), 2, true)
+	canvas.draw_polyline(points, Color("171225", charge * 0.85), 7, true)
+	canvas.draw_polyline(points, Color(tint, charge * 0.85), 3, true)
+	# The front arc fills up to the real special trigger. Freezing the
+	# enemy also freezes this arc because charge comes from the model.
+	var filled := mini(32, ceili(charge * 32.0))
+	if filled > 0:
+		canvas.draw_polyline(points.slice(0, filled + 1), Color(tint.lightened(0.45), 0.82), 4, true)
 	for i in range(8):
 		var angle := float(i) * TAU / 8.0
 		var p := feet + Vector2(cos(angle) * 97, sin(angle) * 25)

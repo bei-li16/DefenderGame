@@ -4,7 +4,7 @@ extends RefCounted
 
 const FILES := {
 	"menu": "主菜单背景", "battle": "Environment/battle-ground-v2", "lava": "Environment/moat-ground-v2",
-	"wall": "Environment/citadel-v3", "masonry": "Environment/masonry-slate-v1", "turret": "弩塔", "arrow": "箭矢投射物",
+	"wall": "Environment/citadel-v3", "masonry": "Environment/masonry-slate-v1", "turret": "弩塔",
 	"ballista": "弩塔",
 	"bolt_types": "Weapons/bolts-v1",
 	"ui_chrome": "UI/chrome-v2", "ui_symbols": "UI/symbols-v2",
@@ -12,9 +12,6 @@ const FILES := {
 	"spell_icons": "UI/spell-icons-v1", "fortress_fx": "Environment/fortress-atlas-v1",
 	"vfx_fire": "VFX/fire-atlas-v1", "vfx_ice": "VFX/ice-atlas-v1",
 	"vfx_lightning": "VFX/lightning-atlas-v1",
-	"snail": "红蜗牛龟", "fist": "红拳石怪", "tentacle": "粉色触手怪",
-	"spike": "刺猬球怪", "mage": "法师怪", "bat": "飞行怪",
-	"dragon": "红龙Boss", "giant": "岩石巨人Boss", "matron": "巨型触手领主Boss",
 	"anim_snail": "Creatures/snail-actions-v1", "anim_fist": "Creatures/fist-actions-v1",
 	"anim_tentacle": "Creatures/tentacle-actions-v1", "anim_spike": "Creatures/spike-actions-v1",
 	"anim_mage": "Creatures/mage-actions-v1", "anim_bat": "Creatures/bat-actions-v1",
@@ -57,14 +54,17 @@ static func creature(enemy: Dictionary) -> Dictionary:
 
 
 static func region(key: String, uv: Rect2) -> AtlasTexture:
-	var cache_key := key + str(uv)
-	if not _regions.has(cache_key):
+	# All atlas UVs are authored cells. Keep hot lookups in native Rect2 keys.
+	if not _regions.has(key):
+		_regions[key] = {}
+	var cells: Dictionary = _regions[key]
+	if not cells.has(uv):
 		var atlas := AtlasTexture.new()
 		atlas.atlas = texture(key)
 		atlas.region = Rect2(uv.position * atlas.atlas.get_size(), uv.size * atlas.atlas.get_size())
 		atlas.filter_clip = true
-		_regions[cache_key] = atlas
-	return _regions[cache_key]
+		cells[uv] = atlas
+	return cells[uv]
 
 
 static func cover(canvas: CanvasItem, key: String, destination: Rect2, tint: Color = Color.WHITE) -> void:

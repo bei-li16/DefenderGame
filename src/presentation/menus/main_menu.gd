@@ -318,10 +318,15 @@ func _show_stage_select(page_index: int = -1, focus_stage: int = 0) -> void:
 
 func _focus_stage_card(scroll: ScrollContainer, card: Control) -> void:
 	# Containers need their layout pass before the target's scroll offset exists.
-	await get_tree().process_frame
-	await get_tree().process_frame
-	if is_instance_valid(scroll) and is_instance_valid(card) and scroll.is_inside_tree():
-		scroll.ensure_control_visible(card)
+	# A quick start or page switch can remove the menu during either frame.
+	var tree := get_tree()
+	for frame in range(2):
+		await tree.process_frame
+		if not is_inside_tree() or not is_instance_valid(scroll) or not is_instance_valid(card):
+			return
+		if not scroll.is_inside_tree() or not card.is_inside_tree() or not scroll.is_ancestor_of(card):
+			return
+	scroll.ensure_control_visible(card)
 
 
 func _show_upgrades() -> void:
@@ -366,7 +371,10 @@ func _show_research_page(page_id: String, selected_id: String = "", saved_scroll
 		var research_note := Label.new()
 		research_note.add_theme_font_size_override("font_size", 16)
 		research_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		research_note.text = GameApp.text("attack.rules") % str(GameApp.content.rules["ruleset_version"])
+		var bow := str(GameApp.profile.get("current_weapon_id", "basic_bow"))
+		var weapon: Dictionary = GameApp.content.find_by_id("weapons", bow)
+		research_note.text = GameApp.text("attack.rules") % GameApp.text(str(weapon.get("name_key", "weapon.basic_bow")))
+		research_note.text += "   ·   " + _weapon_summary(weapon)
 		var refund := int(GameApp.profile.get("attack_research_migration", {}).get("refunded_coins", 0))
 		if refund > 0:
 			research_note.text += "  " + GameApp.text("attack.refunded") % refund
@@ -495,7 +503,7 @@ func _show_research_page(page_id: String, selected_id: String = "", saved_scroll
 			if int(upgrades.get(prerequisite_id, 0)) < required:
 				prerequisites_met = false
 		var prerequisite_text := GameApp.text("upgrade.none") if prerequisite_names.is_empty() else ", ".join(prerequisite_names)
-		var limit_text := "∞" if ResearchCatalog.is_endless(definition) else str(definition.get("max_level", 0))
+		var limit_text := "∞" if ResearchCatalog.is_endless(definition) else str(int(definition.get("max_level", 0)))
 		detail_name.text = "%s   %s%s / %s" % [GameApp.text(str(definition.get("name_key", upgrade_id))), GameApp.text("common.level"), ResearchText.compact(level), limit_text]
 		detail_name.tooltip_text = "Lv.%d / %s" % [level, limit_text]
 		detail_name.add_theme_color_override("font_color", _upgrade_color(upgrade_id))
@@ -617,7 +625,7 @@ func _show_research_page(page_id: String, selected_id: String = "", saved_scroll
 # One-line effective stats for the loadout icon tooltips.
 func _weapon_summary(definition: Dictionary) -> String:
 	var stats := AttackCatalog.effective(GameApp.content.rules, GameApp.profile, definition)
-	return "%s: %d  ·  %s: %.1f/s  ·  %s: %d  ·  %s: %d" % [
+	return "%s %d  ·  %s %.2f/s  ·  %s %d  ·  %s %d" % [
 		GameApp.text("weapon.damage"), int(stats["damage"]),
 		GameApp.text("weapon.fire_rate"), _weapon_effective_fire_rate(definition),
 		GameApp.text("weapon.projectiles"), int(stats["projectile_count"]),

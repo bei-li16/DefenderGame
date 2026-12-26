@@ -2,6 +2,7 @@ class_name DefenderDefenseSystem
 extends RefCounted
 
 const ResearchCatalog = preload("res://src/core/rules/research_catalog.gd")
+const SkillSystem = preload("res://src/core/combat/skill_system.gd")
 
 # Lava Moat and Magic Tower updates, extracted from RunModel (architecture
 # §6.1 DefenseSystem).  Functions receive the RunModel facade as `model`;
@@ -35,10 +36,7 @@ static func update(model, events: Array[Dictionary]) -> void:
 		if defense_id == "lava_moat":
 			for enemy in target_enemies:
 				model._apply_enemy_damage(enemy, damage, "lava_moat", events)
-				enemy["burn_damage"] = maxi(int(enemy.get("burn_damage", 0)), int(definition.get("burn_damage", 0)))
-				enemy["burn_interval_ticks"] = maxi(1, int(definition.get("burn_interval_ticks", 15)))
-				enemy["burn_counter"] = enemy["burn_interval_ticks"]
-				enemy["burn_ticks"] = maxi(int(enemy.get("burn_ticks", 0)), int(definition.get("burn_duration_ticks", 0)))
+				SkillSystem.apply_burn(enemy, definition, int(definition["burn_duration_ticks"]))
 		else:
 			model._apply_enemy_damage(target_enemies[0], damage, "magic_tower", events)
 		model._emit(events, "defense_attack", {"defense_id": defense_id, "level": level, "target_count": target_enemies.size() if defense_id == "lava_moat" else 1, "x_milli": int(target_enemies[0]["x_milli"]), "y_milli": int(target_enemies[0]["y_milli"])})

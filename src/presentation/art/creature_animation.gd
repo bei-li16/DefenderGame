@@ -15,14 +15,23 @@ const SETTINGS := {
 	"matron": {"size": 352.0, "fps": 8.0, "floor": 81.0},
 }
 static var _layouts: Dictionary = {}
+static var _frames: Dictionary = {}
 
 
 static func cell(art: String, row: int, frame: int) -> AtlasTexture:
+	var index := clampi(row, 0, ROWS - 1) * COLUMNS + clampi(frame, 0, COLUMNS - 1)
+	if not _frames.has(art):
+		var cells: Array[AtlasTexture] = []
+		cells.resize(ROWS * COLUMNS)
+		_frames[art] = cells
+	if _frames[art][index] != null:
+		return _frames[art][index]
 	var texture := Art.texture("anim_" + art)
-	var entry: Array = layout(art)["rects"][clampi(row, 0, 3) * COLUMNS + clampi(frame, 0, 5)]
+	var entry: Array = layout(art)["rects"][index]
 	var source := Rect2(float(entry[0]), float(entry[1]), float(entry[2]), float(entry[3]))
 	var inset := Vector2.ONE / texture.get_size() * 0.5
-	return Art.region("anim_" + art, Rect2(source.position / texture.get_size() + inset, source.size / texture.get_size() - inset * 2.0))
+	_frames[art][index] = Art.region("anim_" + art, Rect2(source.position / texture.get_size() + inset, source.size / texture.get_size() - inset * 2.0))
+	return _frames[art][index]
 
 
 static func layout(art: String) -> Dictionary:

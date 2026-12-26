@@ -52,8 +52,13 @@ var _auto_firing: bool = false
 # Drag-cast state (FR-023): left button held while a skill is selected; the cast
 # commits on release, releasing over UI cancels the spell.
 var _cast_dragging: bool = false
+var _queued_selection := ""
+var _selection_pending := false
 var _owns_hidden_cursor := false
 var _pointer_inside_window := true
+var _frozen := false
+var _previous_low_usage := false
+var _draw_order: Array = []
 # Last known battlefield position per entity id. The snapshot is one tick older
 # than the event stream, so same-tick spawn hits and just-died enemies would
 # otherwise fall back to a screen-center position for their floating texts.
@@ -61,10 +66,18 @@ var _last_known_positions: Dictionary = {}
 
 
 func _ready() -> void:
+	if get_viewport() == get_tree().root:
+		GameApp.set_battlefield_visible(true)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	get_window().mouse_entered.connect(func() -> void: _pointer_inside_window = true)
 	get_window().mouse_exited.connect(func() -> void:
 		_pointer_inside_window = false
+		if _cast_dragging:
+			_cancel_cast_drag()
+		if _auto_fire_enabled():
+			_apply_fire_edge(false)
+		elif session != null and not get_tree().paused:
+			session.queue_command({"type": "fire_stopped"})
 		_sync_pointer_cursor()
 	)
 	get_window().focus_exited.connect(func() -> void:
@@ -101,20 +114,32 @@ func _ready() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if session == null or get_tree().paused or str(snapshot.get("status", "running")) != "running":
+	if session == null or get_tree().paused or str(snapshot.get("status", "running")) != "running" or not _pointer_in_battlefield():
 		return
 	var mouse := get_global_mouse_position()
 	session.queue_command({"type": "aim", "x_milli": int(mouse.x * 1000.0), "y_milli": int(mouse.y * 1000.0)})
 
 
 func _process(delta: float) -> void:
-	GameApp.audio.set_ducked(get_tree().paused or _result_overlay != null)
-	GameApp.audio.set_ambience(int(snapshot.get("defenses", {}).get("lava_moat_level", 0)) > 0, float(GameApp.settings.get("sfx_volume", 0.85)), get_tree().paused or _result_overlay != null)
-	# Keep menu/input processing alive while battlefield animation is paused.
-	if get_tree().paused:
-		delta = 0.0
-	else:
+	var suspended := get_tree().paused or _result_overlay != null
+	if suspended != _frozen:
+		_frozen = suspended
+		GameApp.audio.set_ducked(suspended)
+		if suspended:
+			_previous_low_usage = OS.low_processor_usage_mode
+			OS.low_processor_usage_mode = true
+			GameApp.audio.stop_ambience()
+			_sync_pointer_cursor()
+			queue_redraw()
+		else:
+			OS.low_processor_usage_mode = _previous_low_usage
+	if suspended:
+		return
+	GameApp.audio.set_ambience(int(snapshot.get("defenses", {}).get("lava_moat_level", 0)) > 0, float(GameApp.settings.get("sfx_volume", 0.85)), false)
+	if is_physics_processing() and _pointer_in_battlefield():
 		_aim_visual_angle = (get_global_mouse_position() - CastleView.BOW_ORIGIN).angle()
+	elif snapshot.has("aim_x_milli"):
+		_aim_visual_angle = (Vector2(snapshot.aim_x_milli, snapshot.aim_y_milli) / 1000.0 - CastleView.BOW_ORIGIN).angle()
 	_creatures.advance(delta)
 	if _result_delay > 0.0:
 		_result_delay = maxf(0.0, _result_delay - delta)
@@ -153,6 +178,15 @@ func _process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if session == null or _result_overlay != null:
 		return
+	if get_tree().paused:
+		if event.is_action_pressed("game_pause") and _pause_overlay != null:
+			if _settings_overlay != null:
+				_settings_overlay.queue_free()
+				_settings_overlay = null
+				_quick_settings_note = null
+			else:
+				_resume_game()
+		return
 	if event.is_action_pressed("combat_select_fire"):
 		_select_element("fire")
 	elif event.is_action_pressed("combat_select_ice"):
@@ -160,14 +194,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("combat_select_lightning"):
 		_select_element("lightning")
 	elif event.is_action_pressed("game_pause"):
-		if _cast_dragging or not str(snapshot.get("selected_skill", "")).is_empty():
+		if _cast_dragging or not _selected_skill().is_empty():
 			_cancel_cast_drag()
 		else:
 			_toggle_pause()
 	elif event.is_action_pressed("combat_cancel_cast"):
 		_cancel_cast_drag()
 	elif event.is_action_pressed("combat_fire") or event.is_action_pressed("combat_cast"):
-		if not str(snapshot.get("selected_skill", "")).is_empty():
+		if not _selected_skill().is_empty():
 			# FR-023: with a skill selected the left button begins a drag; the
 			# cast commits on release at the pointer, not on press.
 			_cast_dragging = true
@@ -214,7 +248,7 @@ func _update_fire_source() -> void:
 	var want_fire := not _cast_dragging \
 		and not get_tree().paused \
 		and _result_overlay == null \
-		and str(snapshot.get("selected_skill", "")).is_empty() \
+		and _selected_skill().is_empty() \
 		and str(snapshot.get("status", "running")) == "running" \
 		and _pointer_in_battlefield() \
 		and not _hover_blocks_fire()
@@ -228,16 +262,16 @@ func _pointer_in_battlefield() -> bool:
 	var viewport := get_viewport()
 	if viewport == null:
 		return false
-	return viewport.get_visible_rect().has_point(viewport.get_mouse_position())
+	return _pointer_inside_window and viewport.get_visible_rect().has_point(viewport.get_mouse_position())
 
 
 func _finish_cast_drag() -> void:
 	_cast_dragging = false
-	var selected := str(snapshot.get("selected_skill", ""))
+	var selected := _selected_skill()
 	if selected.is_empty():
 		return
-	if get_viewport().gui_get_hovered_control() != null:
-		session.queue_command({"type": "cancel_skill"})
+	if not _pointer_in_battlefield() or get_viewport().gui_get_hovered_control() != null:
+		_cancel_cast_drag()
 		return
 	var mouse := get_global_mouse_position()
 	session.queue_command({"type": "cast_skill", "skill_id": selected, "x_milli": int(mouse.x * 1000.0), "y_milli": int(mouse.y * 1000.0)})
@@ -245,13 +279,23 @@ func _finish_cast_drag() -> void:
 
 func _cancel_cast_drag() -> void:
 	_cast_dragging = false
+	_queued_selection = ""
+	_selection_pending = true
 	session.queue_command({"type": "cancel_skill"})
 
 
+func _selected_skill() -> String:
+	# A press and release may both arrive before the next 30 Hz snapshot.
+	return _queued_selection if _selection_pending else str(snapshot.get("selected_skill", ""))
+
+
 func _on_snapshot(value: Dictionary) -> void:
+	_selection_pending = false
 	snapshot = value
 	_snapshot_blend = 0.0
 	_creatures.sync(value.get("enemies", []))
+	_draw_order = value.get("enemies", []).duplicate()
+	_draw_order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["y_milli"]) < int(b["y_milli"]))
 	if _hud == null:
 		return
 	_hud.update_snapshot(value)
@@ -280,6 +324,7 @@ func _on_snapshot(value: Dictionary) -> void:
 
 func _on_events(events_value: Array) -> void:
 	var sfx_volume := float(GameApp.settings.get("sfx_volume", 0.85))
+	var impact_flags := {}
 	for event_value in events_value:
 		var event: Dictionary = event_value
 		_creatures.event(event)
@@ -300,14 +345,17 @@ func _on_events(events_value: Array) -> void:
 				_shake_strength = maxf(_shake_strength, _quality_shake(4.0))
 				_append_effect({"kind": "spell", "element": event.get("element", ""), "tier": event.get("tier", 1), "radius": float(event.get("radius_milli", 0)) / 1000.0, "splash_radius": float(event.get("splash_radius_milli", 0)) / 1000.0, "hits": event.get("hits", []), "position": position, "age": 0.0, "duration": SpellVisuals.duration(str(event.get("element", "")))})
 			"hit":
-				var hit_position := _entity_position(int(event.get("entity_id", 0)))
-				_append_effect({"kind": "hit", "position": hit_position, "age": 0.0, "duration": 0.22})
-				if bool(event.get("fatal", false)):
-					_add_float(GameApp.text("feedback.fatal"), hit_position, Color("ffd166"), 30)
-				if bool(event.get("power", false)):
-					_add_float(GameApp.text("feedback.power"), hit_position + Vector2(0, 30), Color("ff9b54"), 24)
+				var target_id := int(event.get("entity_id", 0))
+				var hit_position := _entity_position(target_id)
+				if event.has("x_milli") and event.has("y_milli"):
+					hit_position = Vector2(event.x_milli, event.y_milli) / 1000.0
+				var flags := int(event.get("fatal", false)) + 2 * int(event.get("power", false))
+				impact_flags[target_id] = int(impact_flags.get(target_id, 0)) | flags
+				_append_effect({"kind": "hit", "position": hit_position, "age": 0.0, "duration": 0.22, "flags": flags})
 			"damage":
-				_add_float("-%d" % int(event.get("amount", 0)), _entity_position(int(event.get("entity_id", 0))), _damage_color(str(event.get("source", ""))), 21)
+				var target_id := int(event.get("entity_id", 0))
+				var source := str(event.get("source", ""))
+				_damage_float(target_id, source, int(event.get("amount", 0)), int(impact_flags.get(target_id, 0)) if source == "arrow" else 0)
 			"death":
 				# The retained actor performs its complete collapse and debris.
 				if bool(event.get("boss", false)):
@@ -421,8 +469,7 @@ func _on_focus_lost() -> void:
 	# Never resume automatically; the player chooses when to re-enter combat.
 	# Offscreen test viewports do not own the application's live scene.
 	if session != null and get_tree().current_scene == self and not get_tree().paused and _result_overlay == null and str(snapshot.get("status", "")) == "running":
-		_cast_dragging = false
-		session.queue_command({"type": "cancel_skill"})
+		_cancel_cast_drag()
 		_show_pause()
 
 
@@ -765,6 +812,8 @@ func _select_skill(skill_id: String) -> void:
 	if get_tree().paused or session == null:
 		return
 	_cast_dragging = false
+	_queued_selection = skill_id
+	_selection_pending = true
 	if not _auto_fire_enabled():
 		# Legacy hold-to-fire: selecting a spell re-purposes the left button.
 		session.queue_command({"type": "fire_stopped"})
@@ -780,11 +829,46 @@ func _feedback(value: String, color: Color, duration: float = 1.7, priority: int
 	_feedback_priority = priority
 
 
-func _add_float(value: String, position: Vector2, color: Color, font_size: int) -> void:
+func _damage_float(target_id: int, source: String, amount: int, flags: int) -> void:
+	# Aggregate only one short burst from one source on one victim. Keep the
+	# original lifetime so a continuous volley cannot pin the label forever.
+	var entry: Dictionary = {}
+	for index in range(floating_texts.size() - 1, -1, -1):
+		var previous: Dictionary = floating_texts[index]
+		if float(previous.age) > 0.24:
+			break
+		if previous.target == target_id and previous.source == source:
+			entry = previous
+			break
+	if entry.is_empty():
+		var position := _entity_position(target_id)
+		var point := Vector2(clampf(position.x, 335, 1830), clampf(position.y - 38, 220, 875))
+		for attempt in range(4):
+			var overlaps := false
+			for item in floating_texts:
+				if float(item.age) < 0.93 and absf(float(item.x) - point.x) < 96 and absf(float(item.y) - point.y) < 27:
+					overlaps = true
+					break
+			if not overlaps:
+				break
+			point.y += 29
+			if point.y > 890:
+				point.y = position.y - 88
+		entry = {"target": target_id, "source": source, "amount": 0, "flags": 0, "x": point.x, "y": point.y, "age": 0.0}
+		_append_float(entry)
+	entry.amount += amount
+	entry.flags |= flags
+	var prefix := ("!" if entry.flags & 1 else "") + ("»" if entry.flags & 2 else "")
+	entry.text = "%s-%s" % [prefix, entry.amount]
+	entry.color = Color("ffae60") if entry.flags & 2 else (Color("ffe17f") if entry.flags & 1 else _damage_color(source))
+	entry.font_size = 25 if entry.flags else 21
+
+
+func _append_float(entry: Dictionary) -> void:
 	var limit := int(_quality_profile()["floating_text_limit"])
 	while floating_texts.size() >= limit:
 		floating_texts.pop_front()
-	floating_texts.append({"text": value, "x": position.x, "y": position.y, "color": color, "font_size": font_size, "age": 0.0})
+	floating_texts.append(entry)
 
 
 func _append_effect(effect: Dictionary) -> void:
@@ -832,9 +916,6 @@ func _quality_profile() -> Dictionary:
 
 
 func _entity_position(entity_id: int) -> Vector2:
-	for enemy in snapshot.get("enemies", []):
-		if int(enemy.get("entity_id", -1)) == entity_id:
-			return Vector2(float(enemy.get("x_milli", 0)) / 1000.0, float(enemy.get("y_milli", 0)) / 1000.0)
 	if _last_known_positions.has(entity_id):
 		return _last_known_positions[entity_id]
 	return Vector2(980, 520)
@@ -847,13 +928,22 @@ func _draw() -> void:
 	draw_set_transform(offset)
 	_draw_background()
 	# Scorch/frost decals sit on the floor, behind creatures and architecture.
+	var active_spells := 0
 	for effect in effects:
 		SpellVisuals.ground(self, effect)
+		if effect.kind == "spell":
+			active_spells += 1
+	# Let the initial contact read in front, then settle lingering bursts
+	# into the floor layer when several barrages overlap. Every effect keeps
+	# its full animation, lifetime and particle count.
+	var crowded := active_spells >= 8
+	if crowded:
+		for effect in effects:
+			if effect.kind == "spell" and effect.age >= 0.14:
+				_draw_effect(effect)
 	_creatures.draw_ground(self, float(_quality_profile()["effect_detail"]))
 	_creatures.draw_retired(self)
-	var sorted_enemies: Array = snapshot.get("enemies", []).duplicate()
-	sorted_enemies.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["y_milli"]) < int(b["y_milli"]))
-	for enemy in sorted_enemies:
+	for enemy in _draw_order:
 		_draw_enemy(enemy)
 	# The complete fortress already contains its own architectural occlusion.
 	# Draw it once over contacting attackers, then its independently aimed bow.
@@ -862,9 +952,11 @@ func _draw() -> void:
 		_draw_projectile(projectile)
 	_draw_falling_spells()
 	for effect in effects:
+		if crowded and effect.kind == "spell" and effect.age >= 0.14:
+			continue
 		_draw_effect(effect)
 	# Keep health readable through bright contact flashes and crystal clusters.
-	for enemy in sorted_enemies:
+	for enemy in _draw_order:
 		_draw_enemy_health(enemy)
 	for text_data in floating_texts:
 		var alpha := clampf(1.0 - float(text_data["age"]) / 1.25, 0.0, 1.0)
@@ -947,9 +1039,12 @@ func _draw_effect(effect: Dictionary) -> void:
 			FortressVisuals.defense(self, str(effect.get("defense_id", "")), position, progress, detail)
 		"hit":
 			var hit_rays := maxi(3, int(round(6.0 * detail)))
+			var empowered := int(effect.get("flags", 0)) != 0
+			var tint := Color("ffb44e") if empowered else Color("ffedaf")
+			var reach := (36.0 if empowered else 24.0) * (1.0 - progress * 0.4)
 			for ray in range(hit_rays):
-				var direction := Vector2.RIGHT.rotated(float(ray) * TAU / float(hit_rays))
-				draw_line(position, position + direction * (18.0 + 34.0 * (1.0 - progress)), Color(1.0, 0.93, 0.55, 1.0 - progress), 4)
+				var direction := Vector2.RIGHT.rotated(float(ray) * TAU / float(hit_rays) + 0.35)
+				draw_line(position + direction * reach * progress, position + direction * reach, Color(tint, 1.0 - progress), 3, true)
 		"boss_wave":
 			var live_actor: Dictionary = _creatures.actors.get(int(effect.get("entity_id", -1)), {})
 			var cast := effect.duplicate(false)
@@ -994,6 +1089,10 @@ func _sync_pointer_cursor() -> void:
 
 
 func _exit_tree() -> void:
+	if get_viewport() == get_tree().root:
+		GameApp.set_battlefield_visible(false)
+	if _frozen:
+		OS.low_processor_usage_mode = _previous_low_usage
 	GameApp.audio.stop_ambience()
 	if _owns_hidden_cursor:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -1010,6 +1109,9 @@ func _draw_crosshair() -> void:
 		return
 	var color := Color("f4ead5")
 	var radius := 22.0
+	draw_arc(mouse, radius, 0, TAU, 32, Color(0.035, 0.045, 0.065, 0.82), 6, true)
+	draw_circle(mouse, 4.0, Color("141722"))
+	draw_circle(mouse, 2.5, color)
 	draw_arc(mouse, radius, 0, TAU, 28, color, 3)
 	draw_line(mouse + Vector2(-radius - 10, 0), mouse + Vector2(-radius + 8, 0), color, 3)
 	draw_line(mouse + Vector2(radius - 8, 0), mouse + Vector2(radius + 10, 0), color, 3)

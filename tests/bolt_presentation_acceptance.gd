@@ -5,7 +5,7 @@ const RunModel = preload("res://src/core/combat/run_model.gd")
 const Attack = preload("res://src/core/rules/attack_catalog.gd")
 const Bolt = preload("res://src/presentation/art/bolt_visuals.gd")
 const OUTPUT := "res://Builds/bolt-review"
-const EXPECTED := {"basic_bow": [8, 2], "power_bow": [9, 3], "hurricane_bow": [9, 3], "phantom_bow": [7, 2]}
+const EXPECTED := {"basic_bow": [8, 2], "power_bow": [9, 3], "hurricane_bow": [9, 3], "phantom_bow": [8, 2]}
 var app: Node
 var config: Dictionary
 var passes := 0
@@ -58,14 +58,14 @@ func _model(weapon: String, agility: int, rules: Dictionary = config) -> Defende
 func _check_cadence() -> void:
 	var fallback: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://content/config/game_rules_fallback.json"))
 	for rules in [config, fallback]:
-		_expect(int(rules["config_version"]) == 13, "primary/fallback cadence revision is 13")
+		_expect(int(rules["config_version"]) == 14, "primary/fallback cadence revision is 14")
 		for weapon in rules["weapons"]:
 			var id := str(weapon["id"])
 			var previous := 999
 			for agility in range(7):
 				var stats := Attack.effective(rules, _profile(id, agility), weapon)
 				var interval := int(stats["interval_ticks"])
-				_expect(interval <= previous and interval >= int(EXPECTED[id][1]), id + " legal agility monotonic and bounded")
+				_expect(interval < previous and interval >= int(EXPECTED[id][1]), id + " each agility purchase must shorten the interval")
 				previous = interval
 			for agility in [0, 6]:
 				var model := _model(id, agility, rules)

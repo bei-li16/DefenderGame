@@ -236,12 +236,17 @@ static func validate(config: Dictionary) -> Array[Dictionary]:
 			_require_non_negative_int(enemy, "patrol_amplitude_milli", errors, "enemies[%d]." % index)
 			_require_positive_int(enemy, "patrol_period_ticks", errors, "enemies[%d]." % index)
 
+	var agility := AttackCatalog.find(config, "agility")
+	var last_agility := maxi(0, int(agility.get("max_level", 0)) - 1)
+	var penultimate_bonus := ResearchCatalog.add_scaled(0, int(agility.get("effect_per_level", 0)), last_agility)
 	for index in range(weapons.size()):
 		var weapon: Dictionary = _as_dictionary(weapons[index])
 		for field in ["damage", "interval_ticks", "min_interval_ticks", "projectile_speed_milli_per_tick"]:
 			_require_positive_int(weapon, field, errors, "weapons[%d]." % index)
 		if int(weapon.get("min_interval_ticks", 0)) > int(weapon.get("interval_ticks", 0)):
 			_add_error(errors, "weapons[%d].min_interval_ticks" % index, "greater_than_base_interval")
+		elif int(weapon.get("interval_ticks", 0)) - penultimate_bonus <= int(weapon.get("min_interval_ticks", 0)):
+			_add_error(errors, "weapons[%d].interval_ticks" % index, "agility_caps_before_final_level")
 		for field in ["power_shot_chance_per_10000", "fatal_chance_per_10000"]:
 			var value := int(weapon.get(field, -1))
 			if value < 0 or value > 10000:
@@ -311,6 +316,11 @@ static func validate(config: Dictionary) -> Array[Dictionary]:
 		else:
 			for field in ["damage", "damage_per_level", "interval_ticks", "range_milli"]:
 				_require_positive_int(defense, field, errors, "defenses.%s." % defense_id)
+			if defense_id == "lava_moat":
+				for field in ["burn_damage", "burn_interval_ticks", "burn_duration_ticks"]:
+					_require_positive_int(defense, field, errors, "defenses.lava_moat.")
+				if int(defense.get("burn_duration_ticks", 0)) < int(defense.get("burn_interval_ticks", 1)):
+					_add_error(errors, "defenses.lava_moat.burn_duration_ticks", "shorter_than_one_pulse")
 	var honors: Array = _as_array(config.get("honors", []))
 	if honors.size() < 8:
 		_add_error(errors, "honors", "requires_honors")

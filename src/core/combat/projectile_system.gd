@@ -1,57 +1,67 @@
 class_name DefenderProjectileSystem
 extends RefCounted
 
-# Projectile motion, swept collision and band-based candidate queries,
-# extracted from RunModel (architecture §6.1 ProjectileSystem).  Functions
-# receive the RunModel facade as `model`; code is behaviour-preserving.
+# Projectile motion and swept collision. The band index is valid only for
+# this step. Knockback changes X in place, so queries always read live X.
 
 const COLLISION_BAND_HEIGHT_MILLI := 120000
+const NO_HIT := {}
+const NO_TARGETS := []
 
 
 static func update(model, events: Array[Dictionary]) -> void:
+	if model.projectiles.is_empty():
+		return
 	var enemy_bands := build_enemy_bands(model)
+	var right := int(model.config["world"]["width_milli"]) + 100000
+	var bottom := int(model.config["world"]["height_milli"]) + 100000
 	for projectile_index in range(model.projectiles.size() - 1, -1, -1):
 		var projectile: Dictionary = model.projectiles[projectile_index]
 		var previous_x := int(projectile["x_milli"])
 		var previous_y := int(projectile["y_milli"])
-		projectile["x_milli"] = previous_x + int(projectile["vx_milli"])
-		projectile["y_milli"] = previous_y + int(projectile["vy_milli"])
+		var x := previous_x + int(projectile["vx_milli"])
+		var y := previous_y + int(projectile["vy_milli"])
+		projectile["x_milli"] = x
+		projectile["y_milli"] = y
 		projectile["age_ticks"] = int(projectile["age_ticks"]) + 1
-		var hit_enemy: Dictionary = {}
-		var best_t := 2.0
-		var candidate_enemies := candidates(model, enemy_bands, previous_y, int(projectile["y_milli"]), int(projectile["collision_radius_milli"]))
-		var hit_entity_ids: Array = projectile.get("hit_entity_ids", [])
-		for enemy in candidate_enemies:
-			if int(enemy["hp"]) <= 0:
-				continue
-			if hit_entity_ids.has(int(enemy["entity_id"])):
-				continue
-			var radius := int(enemy["collision_radius_milli"]) + int(projectile["collision_radius_milli"])
-			var hit_t := segment_hit_t(previous_x, previous_y, int(projectile["x_milli"]), int(projectile["y_milli"]), int(enemy["x_milli"]), int(enemy["y_milli"]), radius)
-			if hit_t >= 0.0 and hit_t < best_t:
-				best_t = hit_t
-				hit_enemy = enemy
-		if not hit_enemy.is_empty():
-			hit_entity_ids.append(int(hit_enemy["entity_id"]))
-			projectile["hit_entity_ids"] = hit_entity_ids
-			model._emit(events, "hit", {"projectile_id": projectile["entity_id"], "entity_id": hit_enemy["entity_id"], "fatal": projectile["fatal"], "power": projectile["power"]})
-			model._apply_enemy_damage(hit_enemy, int(projectile["damage"]), "arrow", events)
-			apply_poison(model, hit_enemy, projectile, events)
-			if bool(projectile["power"]):
-				var resistance := clampi(int(hit_enemy.get("knockback_resistance_permille", 0)), 0, 1000)
-				var knockback := int(projectile.get("knockback_milli", 0)) * (1000 - resistance) / 1000
-				hit_enemy["x_milli"] = clampi(
-					int(hit_enemy["x_milli"]) + knockback,
-					int(hit_enemy["attack_x_milli"]),
-					int(model.config["world"]["enemy_spawn_x_milli"])
-				)
-			var remaining_pierce := int(projectile.get("pierce_remaining", 0))
-			if remaining_pierce > 0:
-				projectile["pierce_remaining"] = remaining_pierce - 1
-			else:
-				model.projectiles.remove_at(projectile_index)
-		elif int(projectile["age_ticks"]) > 90 or int(projectile["x_milli"]) > int(model.config["world"]["width_milli"]) + 100000 or int(projectile["y_milli"]) < -100000 or int(projectile["y_milli"]) > int(model.config["world"]["height_milli"]) + 100000:
+		var expired := int(projectile["age_ticks"]) > 90 or x < -100000 or x > right or y < -100000 or y > bottom
+		var radius := int(projectile["collision_radius_milli"])
+		# Search the same sweep again only after a piercing hit. A fast bolt
+		# may completely cross several targets between two physics ticks.
+		while not enemy_bands.is_empty():
+			var hit := first_hit(enemy_bands, previous_x, previous_y, x, y, radius, projectile.get("hit_entity_ids", NO_TARGETS))
+			if hit.is_empty():
+				break
+			_apply_hit(model, hit, projectile, events)
+			var remaining := int(projectile.get("pierce_remaining", 0))
+			if remaining <= 0:
+				expired = true
+				break
+			projectile["pierce_remaining"] = remaining - 1
+			if not projectile.has("hit_entity_ids"):
+				projectile["hit_entity_ids"] = []
+			projectile["hit_entity_ids"].append(int(hit.enemy.entity_id))
+		if expired:
 			model.projectiles.remove_at(projectile_index)
+
+
+static func _apply_hit(model, hit: Dictionary, projectile: Dictionary, events: Array[Dictionary]) -> void:
+	var enemy: Dictionary = hit.enemy
+	model._emit(events, "hit", {
+		"projectile_id": projectile["entity_id"], "entity_id": enemy["entity_id"],
+		"x_milli": hit.x_milli, "y_milli": hit.y_milli,
+		"fatal": projectile["fatal"], "power": projectile["power"]
+	})
+	model._apply_enemy_damage(enemy, int(projectile["damage"]), "arrow", events)
+	apply_poison(model, enemy, projectile, events)
+	if bool(projectile["power"]):
+		var resistance := clampi(int(enemy.get("knockback_resistance_permille", 0)), 0, 1000)
+		var knockback := int(projectile.get("knockback_milli", 0)) * (1000 - resistance) / 1000
+		enemy["x_milli"] = clampi(
+			int(enemy["x_milli"]) + knockback,
+			int(enemy["attack_x_milli"]),
+			int(model.config["world"]["enemy_spawn_x_milli"])
+		)
 
 
 static func apply_poison(model, enemy: Dictionary, projectile: Dictionary, events: Array[Dictionary]) -> void:
@@ -87,19 +97,34 @@ static func build_enemy_bands(model) -> Dictionary:
 	return bands
 
 
-static func candidates(model, bands: Dictionary, previous_y: int, current_y: int, radius: int) -> Array[Dictionary]:
-	var found: Array[Dictionary] = []
-	var seen: Dictionary = {}
-	var minimum_band := band_index(mini(previous_y, current_y) - radius)
-	var maximum_band := band_index(maxi(previous_y, current_y) + radius)
+static func first_hit(bands: Dictionary, ax: int, ay: int, bx: int, by: int, radius: int, hit_ids: Array) -> Dictionary:
+	var nearest: Dictionary = NO_HIT
+	var best_t := 2.0
+	var minimum_band := band_index(mini(ay, by) - radius)
+	var maximum_band := band_index(maxi(ay, by) + radius)
+	var left := mini(ax, bx)
+	var right := maxi(ax, bx)
 	for band in range(minimum_band, maximum_band + 1):
-		for enemy in bands.get(band, []):
-			var entity_id := int(enemy["entity_id"])
-			if seen.has(entity_id):
+		for enemy in bands.get(band, NO_TARGETS):
+			var x := int(enemy["x_milli"])
+			var combined := int(enemy["collision_radius_milli"]) + radius
+			if x + combined < left or x - combined > right:
 				continue
-			seen[entity_id] = true
-			found.append(enemy)
-	return found
+			if int(enemy["hp"]) <= 0 or hit_ids.has(int(enemy["entity_id"])):
+				continue
+			var t := segment_hit_t(ax, ay, bx, by, x, int(enemy["y_milli"]), combined)
+			# A target may occupy two bands. Only commit the nearest hit
+			# after scanning both, without a per-arrow set or candidate list.
+			if t >= 0.0 and (t < best_t or (t == best_t and int(enemy["entity_id"]) < int(nearest["entity_id"]))):
+				nearest = enemy
+				best_t = t
+	if nearest.is_empty():
+		return NO_HIT
+	return {
+		"enemy": nearest,
+		"x_milli": roundi(ax + (bx - ax) * best_t),
+		"y_milli": roundi(ay + (by - ay) * best_t)
+	}
 
 
 static func band_index(y_milli: int) -> int:
@@ -107,14 +132,21 @@ static func band_index(y_milli: int) -> int:
 
 
 static func segment_hit_t(ax: int, ay: int, bx: int, by: int, px: int, py: int, radius: int) -> float:
+	# Time of first contact with the expanded circle, not closest approach
+	# to its centre. Large bosses can intercept a shot before a nearer centre.
+	var ox := float(px - ax)
+	var oy := float(py - ay)
+	var outside := ox * ox + oy * oy - float(radius) * radius
+	if outside <= 0.0:
+		return 0.0
 	var dx := float(bx - ax)
 	var dy := float(by - ay)
+	var projection := ox * dx + oy * dy
+	if projection <= 0.0:
+		return -1.0
 	var length_squared := dx * dx + dy * dy
-	var t := 0.0
-	if length_squared > 0.0:
-		t = clampf((float(px - ax) * dx + float(py - ay) * dy) / length_squared, 0.0, 1.0)
-	var closest_x := float(ax) + dx * t
-	var closest_y := float(ay) + dy * t
-	var offset_x := float(px) - closest_x
-	var offset_y := float(py) - closest_y
-	return t if offset_x * offset_x + offset_y * offset_y <= float(radius) * float(radius) else -1.0
+	var discriminant := projection * projection - length_squared * outside
+	if discriminant < 0.0:
+		return -1.0
+	var t := outside / (projection + sqrt(discriminant))
+	return t if t <= 1.0 else -1.0

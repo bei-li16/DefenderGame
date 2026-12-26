@@ -1,12 +1,43 @@
 {
-  "config_version": 13,
-  "ruleset_version": "aegis-windows-fallback-bolt-cadence-v1",
+  "config_version": 14,
+  "ruleset_version": "aegis-windows-fallback-growth-v1",
   "source": "Built-in release fallback configuration",
   "simulation_tick_rate": 30,
-  "rules": {"status_resistance_floor_permille": 950},
-  "world": {"width_milli":1920000,"height_milli":1080000,"castle_x_milli":210000,"enemy_spawn_x_milli":1880000,"enemy_attack_x_milli":350000,"enemy_y_min_milli":250000,"enemy_y_max_milli":920000,"spawn_start_tick":24,"spawn_group_gap_ticks":36},
-  "player": {"level_base_xp":100,"wall_hp":650,"max_mana":120,"mana_regen_interval_ticks":15,"mana_regen_amount":1,"bow_origin_x_milli":245000,"bow_origin_y_milli":555000},
-  "difficulty_scaling": {"hp_per_stage_permille":20,"damage_per_stage_permille":15,"speed_per_stage_permille":5,"count_per_stage_permille":5,"reward_per_stage_permille":55,"max_hp_scale_permille":1500,"max_damage_scale_permille":1350,"max_speed_scale_permille":1150,"max_count_scale_permille":1200,"max_reward_scale_permille":2800},
+  "rules": {
+    "status_resistance_floor_permille": 950
+  },
+  "world": {
+    "width_milli": 1920000,
+    "height_milli": 1080000,
+    "castle_x_milli": 210000,
+    "enemy_spawn_x_milli": 1880000,
+    "enemy_attack_x_milli": 350000,
+    "enemy_y_min_milli": 250000,
+    "enemy_y_max_milli": 920000,
+    "spawn_start_tick": 24,
+    "spawn_group_gap_ticks": 36
+  },
+  "player": {
+    "level_base_xp": 100,
+    "wall_hp": 650,
+    "max_mana": 120,
+    "mana_regen_interval_ticks": 15,
+    "mana_regen_amount": 1,
+    "bow_origin_x_milli": 245000,
+    "bow_origin_y_milli": 555000
+  },
+  "difficulty_scaling": {
+    "hp_per_stage_permille": 32,
+    "damage_per_stage_permille": 22,
+    "speed_per_stage_permille": 8,
+    "count_per_stage_permille": 12,
+    "reward_per_stage_permille": 55,
+    "max_hp_scale_permille": 1850,
+    "max_damage_scale_permille": 1600,
+    "max_speed_scale_permille": 1320,
+    "max_count_scale_permille": 1450,
+    "max_reward_scale_permille": 2800
+  },
   "endless_stages": {
     "authored_stage_count": 30,
     "boss_interval": 10,
@@ -88,10 +119,81 @@
     }
   },
   "weapons": [
-    {"id":"basic_bow","name_key":"weapon.basic_bow","description_key":"weapon.basic_bow.desc","unlock_stage":1,"damage":34,"interval_ticks":8,"min_interval_ticks":2,"projectile_speed_milli_per_tick":56000,"collision_radius_milli":26000,"knockback_milli":70000,"power_shot_chance_per_10000":1200,"fatal_chance_per_10000":800,"fatal_multiplier":2,"pierce":0,"projectile_count":1,"spread_milli":0},
-    {"id":"power_bow","name_key":"weapon.power_bow","description_key":"weapon.power_bow.desc","unlock_stage":5,"forge_upgrade_id":"forge_power_bow","damage":50,"interval_ticks":9,"min_interval_ticks":3,"projectile_speed_milli_per_tick":52000,"collision_radius_milli":30000,"knockback_milli":140000,"power_shot_chance_per_10000":2800,"fatal_chance_per_10000":500,"fatal_multiplier":2,"pierce":0,"projectile_count":1,"spread_milli":0},
-    {"id":"hurricane_bow","name_key":"weapon.hurricane_bow","description_key":"weapon.hurricane_bow.desc","unlock_stage":10,"forge_upgrade_id":"forge_hurricane_bow","damage":24,"interval_ticks":9,"min_interval_ticks":3,"projectile_speed_milli_per_tick":58000,"collision_radius_milli":22000,"knockback_milli":40000,"power_shot_chance_per_10000":900,"fatal_chance_per_10000":500,"fatal_multiplier":2,"pierce":0,"projectile_count":3,"spread_milli":42000},
-    {"id":"phantom_bow","name_key":"weapon.phantom_bow","description_key":"weapon.phantom_bow.desc","unlock_stage":15,"forge_upgrade_id":"forge_phantom_bow","damage":38,"interval_ticks":7,"min_interval_ticks":2,"projectile_speed_milli_per_tick":62000,"collision_radius_milli":24000,"knockback_milli":60000,"power_shot_chance_per_10000":1600,"fatal_chance_per_10000":1600,"fatal_multiplier":2,"pierce":2,"projectile_count":1,"spread_milli":0}
+    {
+      "id": "basic_bow",
+      "name_key": "weapon.basic_bow",
+      "description_key": "weapon.basic_bow.desc",
+      "unlock_stage": 1,
+      "damage": 34,
+      "interval_ticks": 8,
+      "min_interval_ticks": 2,
+      "projectile_speed_milli_per_tick": 56000,
+      "collision_radius_milli": 26000,
+      "knockback_milli": 70000,
+      "power_shot_chance_per_10000": 1200,
+      "fatal_chance_per_10000": 800,
+      "fatal_multiplier": 2,
+      "pierce": 0,
+      "projectile_count": 1,
+      "spread_milli": 0
+    },
+    {
+      "id": "power_bow",
+      "name_key": "weapon.power_bow",
+      "description_key": "weapon.power_bow.desc",
+      "unlock_stage": 5,
+      "forge_upgrade_id": "forge_power_bow",
+      "damage": 52,
+      "interval_ticks": 9,
+      "min_interval_ticks": 3,
+      "projectile_speed_milli_per_tick": 52000,
+      "collision_radius_milli": 30000,
+      "knockback_milli": 150000,
+      "power_shot_chance_per_10000": 3000,
+      "fatal_chance_per_10000": 500,
+      "fatal_multiplier": 2,
+      "pierce": 0,
+      "projectile_count": 1,
+      "spread_milli": 0
+    },
+    {
+      "id": "hurricane_bow",
+      "name_key": "weapon.hurricane_bow",
+      "description_key": "weapon.hurricane_bow.desc",
+      "unlock_stage": 10,
+      "forge_upgrade_id": "forge_hurricane_bow",
+      "damage": 24,
+      "interval_ticks": 9,
+      "min_interval_ticks": 3,
+      "projectile_speed_milli_per_tick": 58000,
+      "collision_radius_milli": 22000,
+      "knockback_milli": 45000,
+      "power_shot_chance_per_10000": 900,
+      "fatal_chance_per_10000": 500,
+      "fatal_multiplier": 2,
+      "pierce": 0,
+      "projectile_count": 3,
+      "spread_milli": 42000
+    },
+    {
+      "id": "phantom_bow",
+      "name_key": "weapon.phantom_bow",
+      "description_key": "weapon.phantom_bow.desc",
+      "unlock_stage": 15,
+      "forge_upgrade_id": "forge_phantom_bow",
+      "damage": 40,
+      "interval_ticks": 8,
+      "min_interval_ticks": 2,
+      "projectile_speed_milli_per_tick": 62000,
+      "collision_radius_milli": 24000,
+      "knockback_milli": 65000,
+      "power_shot_chance_per_10000": 1700,
+      "fatal_chance_per_10000": 1800,
+      "fatal_multiplier": 2,
+      "pierce": 2,
+      "projectile_count": 1,
+      "spread_milli": 0
+    }
   ],
   "skills": [
     {
@@ -333,21 +435,381 @@
     }
   ],
   "enemies": [
-    {"id":"melee_basic","name_key":"enemy.melee","hp":110,"speed_milli_per_tick":3300,"attack_damage":12,"attack_interval_ticks":25,"armor":2,"reward_coins":7,"reward_xp":2,"collision_radius_milli":33000,"attack_x_milli":350000,"tags":["ground","melee"],"movement_style":"ground","status_resistance_permille":0,"knockback_resistance_permille":0},
-    {"id":"fast_raider","name_key":"enemy.fast","hp":72,"speed_milli_per_tick":5400,"attack_damage":8,"attack_interval_ticks":18,"armor":0,"reward_coins":8,"reward_xp":2,"collision_radius_milli":28000,"attack_x_milli":350000,"tags":["ground","fast"],"movement_style":"ground","status_resistance_permille":80,"knockback_resistance_permille":0},
-    {"id":"ranged_hexer","name_key":"enemy.ranged","hp":155,"speed_milli_per_tick":2400,"attack_damage":16,"attack_interval_ticks":34,"armor":4,"reward_coins":12,"reward_xp":4,"collision_radius_milli":35000,"attack_x_milli":720000,"tags":["ground","ranged"],"movement_style":"ground","status_resistance_permille":150,"knockback_resistance_permille":150},
-    {"id":"armored_guard","name_key":"enemy.armored","hp":280,"speed_milli_per_tick":1750,"attack_damage":22,"attack_interval_ticks":30,"armor":16,"reward_coins":18,"reward_xp":7,"collision_radius_milli":42000,"attack_x_milli":350000,"tags":["ground","armored"],"movement_style":"ground","status_resistance_permille":220,"knockback_resistance_permille":600},
-    {"id":"sky_harrier","name_key":"enemy.flying","hp":95,"speed_milli_per_tick":5100,"attack_damage":14,"attack_interval_ticks":22,"armor":1,"reward_coins":14,"reward_xp":5,"collision_radius_milli":30000,"attack_x_milli":350000,"tags":["flying","fast"],"movement_style":"flying","patrol_amplitude_milli":110000,"patrol_period_ticks":90,"status_resistance_permille":120,"knockback_resistance_permille":100},
-    {"id":"ember_shaman","name_key":"enemy.shaman","hp":210,"speed_milli_per_tick":2100,"attack_damage":18,"attack_interval_ticks":30,"armor":5,"reward_coins":20,"reward_xp":9,"collision_radius_milli":36000,"attack_x_milli":620000,"tags":["ground","magic"],"movement_style":"ground","status_resistance_permille":320,"knockback_resistance_permille":180},
-    {"id":"ember_warlord","name_key":"enemy.boss","hp":2400,"speed_milli_per_tick":1900,"attack_damage":32,"attack_interval_ticks":22,"armor":9,"reward_coins":180,"reward_xp":70,"collision_radius_milli":72000,"attack_x_milli":390000,"tags":["ground","boss"],"movement_style":"ground","status_resistance_permille":550,"knockback_resistance_permille":1000,"special":"war_cry","special_interval_ticks":180,"special_damage":20},
-    {"id":"frost_titan","name_key":"enemy.frost_boss","hp":4200,"speed_milli_per_tick":1500,"attack_damage":42,"attack_interval_ticks":24,"armor":18,"reward_coins":300,"reward_xp":120,"collision_radius_milli":82000,"attack_x_milli":390000,"tags":["ground","boss","armored"],"movement_style":"ground","status_resistance_permille":700,"knockback_resistance_permille":1000,"special":"frost_nova","special_interval_ticks":150,"special_damage":0,"special_freeze_ticks":90},
-    {"id":"storm_matron","name_key":"enemy.storm_boss","hp":3800,"speed_milli_per_tick":2200,"attack_damage":36,"attack_interval_ticks":20,"armor":12,"reward_coins":360,"reward_xp":145,"collision_radius_milli":76000,"attack_x_milli":390000,"tags":["flying","boss","magic"],"movement_style":"flying","patrol_amplitude_milli":70000,"patrol_period_ticks":72,"status_resistance_permille":600,"knockback_resistance_permille":1000,"special":"storm_surge","special_interval_ticks":120,"special_damage":30}
+    {
+      "id": "melee_basic",
+      "name_key": "enemy.melee",
+      "hp": 110,
+      "speed_milli_per_tick": 3300,
+      "attack_damage": 12,
+      "attack_interval_ticks": 25,
+      "armor": 2,
+      "reward_coins": 7,
+      "reward_xp": 2,
+      "collision_radius_milli": 33000,
+      "attack_x_milli": 350000,
+      "tags": ["ground", "melee"],
+      "movement_style": "ground",
+      "status_resistance_permille": 0,
+      "knockback_resistance_permille": 0
+    },
+    {
+      "id": "fast_raider",
+      "name_key": "enemy.fast",
+      "hp": 72,
+      "speed_milli_per_tick": 5400,
+      "attack_damage": 8,
+      "attack_interval_ticks": 18,
+      "armor": 0,
+      "reward_coins": 8,
+      "reward_xp": 2,
+      "collision_radius_milli": 28000,
+      "attack_x_milli": 350000,
+      "tags": ["ground", "fast"],
+      "movement_style": "ground",
+      "status_resistance_permille": 80,
+      "knockback_resistance_permille": 0
+    },
+    {
+      "id": "ranged_hexer",
+      "name_key": "enemy.ranged",
+      "hp": 155,
+      "speed_milli_per_tick": 2400,
+      "attack_damage": 16,
+      "attack_interval_ticks": 34,
+      "armor": 4,
+      "reward_coins": 12,
+      "reward_xp": 4,
+      "collision_radius_milli": 35000,
+      "attack_x_milli": 720000,
+      "tags": ["ground", "ranged"],
+      "movement_style": "ground",
+      "status_resistance_permille": 150,
+      "knockback_resistance_permille": 150
+    },
+    {
+      "id": "armored_guard",
+      "name_key": "enemy.armored",
+      "hp": 320,
+      "speed_milli_per_tick": 1750,
+      "attack_damage": 24,
+      "attack_interval_ticks": 30,
+      "armor": 18,
+      "reward_coins": 18,
+      "reward_xp": 7,
+      "collision_radius_milli": 42000,
+      "attack_x_milli": 350000,
+      "tags": ["ground", "armored"],
+      "movement_style": "ground",
+      "status_resistance_permille": 220,
+      "knockback_resistance_permille": 600
+    },
+    {
+      "id": "sky_harrier",
+      "name_key": "enemy.flying",
+      "hp": 95,
+      "speed_milli_per_tick": 5100,
+      "attack_damage": 14,
+      "attack_interval_ticks": 22,
+      "armor": 1,
+      "reward_coins": 14,
+      "reward_xp": 5,
+      "collision_radius_milli": 30000,
+      "attack_x_milli": 350000,
+      "tags": ["flying", "fast"],
+      "movement_style": "flying",
+      "patrol_amplitude_milli": 110000,
+      "patrol_period_ticks": 90,
+      "status_resistance_permille": 120,
+      "knockback_resistance_permille": 100
+    },
+    {
+      "id": "ember_shaman",
+      "name_key": "enemy.shaman",
+      "hp": 220,
+      "speed_milli_per_tick": 2100,
+      "attack_damage": 20,
+      "attack_interval_ticks": 30,
+      "armor": 5,
+      "reward_coins": 20,
+      "reward_xp": 9,
+      "collision_radius_milli": 36000,
+      "attack_x_milli": 620000,
+      "tags": ["ground", "magic"],
+      "movement_style": "ground",
+      "status_resistance_permille": 320,
+      "knockback_resistance_permille": 180
+    },
+    {
+      "id": "ember_warlord",
+      "name_key": "enemy.boss",
+      "hp": 2600,
+      "speed_milli_per_tick": 1900,
+      "attack_damage": 34,
+      "attack_interval_ticks": 22,
+      "armor": 9,
+      "reward_coins": 180,
+      "reward_xp": 70,
+      "collision_radius_milli": 72000,
+      "attack_x_milli": 390000,
+      "tags": ["ground", "boss"],
+      "movement_style": "ground",
+      "status_resistance_permille": 550,
+      "knockback_resistance_permille": 1000,
+      "special": "war_cry",
+      "special_interval_ticks": 180,
+      "special_damage": 20
+    },
+    {
+      "id": "frost_titan",
+      "name_key": "enemy.frost_boss",
+      "hp": 4800,
+      "speed_milli_per_tick": 1500,
+      "attack_damage": 45,
+      "attack_interval_ticks": 24,
+      "armor": 18,
+      "reward_coins": 300,
+      "reward_xp": 120,
+      "collision_radius_milli": 82000,
+      "attack_x_milli": 390000,
+      "tags": ["ground", "boss", "armored"],
+      "movement_style": "ground",
+      "status_resistance_permille": 700,
+      "knockback_resistance_permille": 1000,
+      "special": "frost_nova",
+      "special_interval_ticks": 150,
+      "special_damage": 0,
+      "special_freeze_ticks": 90
+    },
+    {
+      "id": "storm_matron",
+      "name_key": "enemy.storm_boss",
+      "hp": 4200,
+      "speed_milli_per_tick": 2200,
+      "attack_damage": 38,
+      "attack_interval_ticks": 20,
+      "armor": 12,
+      "reward_coins": 360,
+      "reward_xp": 145,
+      "collision_radius_milli": 76000,
+      "attack_x_milli": 390000,
+      "tags": ["flying", "boss", "magic"],
+      "movement_style": "flying",
+      "patrol_amplitude_milli": 70000,
+      "patrol_period_ticks": 72,
+      "status_resistance_permille": 600,
+      "knockback_resistance_permille": 1000,
+      "special": "storm_surge",
+      "special_interval_ticks": 120,
+      "special_damage": 30
+    }
   ],
   "defenses": {
-    "lava_moat":{"name_key":"defense.lava_moat","description_key":"defense.lava_moat.desc","damage":30,"damage_per_level":12,"interval_ticks":45,"range_milli":260000,"burn_damage":4,"burn_interval_ticks":15,"burn_duration_ticks":60},
-    "magic_tower":{"name_key":"defense.magic_tower","description_key":"defense.magic_tower.desc","damage":50,"damage_per_level":20,"interval_ticks":60,"range_milli":1250000}
+    "lava_moat": {
+      "name_key": "defense.lava_moat",
+      "description_key": "defense.lava_moat.desc",
+      "damage": 34,
+      "damage_per_level": 16,
+      "interval_ticks": 45,
+      "range_milli": 260000,
+      "burn_damage": 5,
+      "burn_interval_ticks": 15,
+      "burn_duration_ticks": 60
+    },
+    "magic_tower": {
+      "name_key": "defense.magic_tower",
+      "description_key": "defense.magic_tower.desc",
+      "damage": 58,
+      "damage_per_level": 26,
+      "interval_ticks": 60,
+      "range_milli": 1250000
+    }
   },
-    "honors": [{"id":"big_spender","name_key":"honor.big_spender","description_key":"honor.big_spender.desc","condition_type":"coins_spent","milestones":[50000,250000,1000000],"bonus_type":"coin_per_kill","bonus_per_level":1,"reward_coins":[150,300,600],"reward_xp":[50,100,200]},{"id":"defender","name_key":"honor.defender","description_key":"honor.defender.desc","condition_type":"highest_stage_reached","milestones":[10,20,30],"bonus_type":"wall_hp_pct","bonus_per_level":5,"reward_coins":[150,300,600],"reward_xp":[50,100,200]},{"id":"monster_hunter","name_key":"honor.monster_hunter","description_key":"honor.monster_hunter.desc","condition_type":"total_kills","milestones":[5000,30000,100000],"bonus_type":"weapon_damage_pct","bonus_per_level":2,"reward_coins":[150,300,600],"reward_xp":[50,100,200]},{"id":"tactician_master","name_key":"honor.tactician_master","description_key":"honor.tactician_master.desc","condition_type":"battles_won","milestones":[30,100,300],"bonus_type":"xp_pct","bonus_per_level":5,"reward_coins":[150,300,600],"reward_xp":[50,100,200]},{"id":"great_mage","name_key":"honor.great_mage","description_key":"honor.great_mage.desc","condition_type":"crystals_earned","milestones":[30,90,160],"bonus_type":"max_mana_pct","bonus_per_level":5,"reward_coins":[150,300,600],"reward_xp":[50,100,200]},{"id":"fire_master","name_key":"honor.fire_master","description_key":"honor.fire_master.desc","condition_type":"fire_casts","milestones":[200,1000,3000],"bonus_type":"fire_damage_pct","bonus_per_level":3,"reward_coins":[150,300,600],"reward_xp":[50,100,200]},{"id":"ice_master","name_key":"honor.ice_master","description_key":"honor.ice_master.desc","condition_type":"ice_casts","milestones":[200,1000,3000],"bonus_type":"ice_damage_pct","bonus_per_level":3,"reward_coins":[150,300,600],"reward_xp":[50,100,200]},{"id":"lightning_master","name_key":"honor.lightning_master","description_key":"honor.lightning_master.desc","condition_type":"lightning_casts","milestones":[200,1000,3000],"bonus_type":"lightning_damage_pct","bonus_per_level":3,"reward_coins":[150,300,600],"reward_xp":[50,100,200]}],
+    "honors": [
+    {
+      "id": "big_spender",
+      "name_key": "honor.big_spender",
+      "description_key": "honor.big_spender.desc",
+      "condition_type": "coins_spent",
+      "milestones": [
+        50000,
+        250000,
+        1000000
+      ],
+      "bonus_type": "coin_per_kill",
+      "bonus_per_level": 1,
+      "reward_coins": [
+        150,
+        300,
+        600
+      ],
+      "reward_xp": [
+        50,
+        100,
+        200
+      ]
+    },
+    {
+      "id": "defender",
+      "name_key": "honor.defender",
+      "description_key": "honor.defender.desc",
+      "condition_type": "highest_stage_reached",
+      "milestones": [
+        10,
+        20,
+        30
+      ],
+      "bonus_type": "wall_hp_pct",
+      "bonus_per_level": 5,
+      "reward_coins": [
+        150,
+        300,
+        600
+      ],
+      "reward_xp": [
+        50,
+        100,
+        200
+      ]
+    },
+    {
+      "id": "monster_hunter",
+      "name_key": "honor.monster_hunter",
+      "description_key": "honor.monster_hunter.desc",
+      "condition_type": "total_kills",
+      "milestones": [
+        5000,
+        30000,
+        100000
+      ],
+      "bonus_type": "weapon_damage_pct",
+      "bonus_per_level": 2,
+      "reward_coins": [
+        150,
+        300,
+        600
+      ],
+      "reward_xp": [
+        50,
+        100,
+        200
+      ]
+    },
+    {
+      "id": "tactician_master",
+      "name_key": "honor.tactician_master",
+      "description_key": "honor.tactician_master.desc",
+      "condition_type": "battles_won",
+      "milestones": [
+        30,
+        100,
+        300
+      ],
+      "bonus_type": "xp_pct",
+      "bonus_per_level": 5,
+      "reward_coins": [
+        150,
+        300,
+        600
+      ],
+      "reward_xp": [
+        50,
+        100,
+        200
+      ]
+    },
+    {
+      "id": "great_mage",
+      "name_key": "honor.great_mage",
+      "description_key": "honor.great_mage.desc",
+      "condition_type": "crystals_earned",
+      "milestones": [
+        30,
+        90,
+        160
+      ],
+      "bonus_type": "max_mana_pct",
+      "bonus_per_level": 5,
+      "reward_coins": [
+        150,
+        300,
+        600
+      ],
+      "reward_xp": [
+        50,
+        100,
+        200
+      ]
+    },
+    {
+      "id": "fire_master",
+      "name_key": "honor.fire_master",
+      "description_key": "honor.fire_master.desc",
+      "condition_type": "fire_casts",
+      "milestones": [
+        200,
+        1000,
+        3000
+      ],
+      "bonus_type": "fire_damage_pct",
+      "bonus_per_level": 3,
+      "reward_coins": [
+        150,
+        300,
+        600
+      ],
+      "reward_xp": [
+        50,
+        100,
+        200
+      ]
+    },
+    {
+      "id": "ice_master",
+      "name_key": "honor.ice_master",
+      "description_key": "honor.ice_master.desc",
+      "condition_type": "ice_casts",
+      "milestones": [
+        200,
+        1000,
+        3000
+      ],
+      "bonus_type": "ice_damage_pct",
+      "bonus_per_level": 3,
+      "reward_coins": [
+        150,
+        300,
+        600
+      ],
+      "reward_xp": [
+        50,
+        100,
+        200
+      ]
+    },
+    {
+      "id": "lightning_master",
+      "name_key": "honor.lightning_master",
+      "description_key": "honor.lightning_master.desc",
+      "condition_type": "lightning_casts",
+      "milestones": [
+        200,
+        1000,
+        3000
+      ],
+      "bonus_type": "lightning_damage_pct",
+      "bonus_per_level": 3,
+      "reward_coins": [
+        150,
+        300,
+        600
+      ],
+      "reward_xp": [
+        50,
+        100,
+        200
+      ]
+    }
+  ],
   "crystal_rewards": {
     "first_clear_base": 3,
     "first_clear_step_stages": 5,
@@ -1077,36 +1539,36 @@
     }
   ],
   "stages": [
-    {"id":"stage_001","number":1,"name_key":"stage.001","boss":false,"groups":[{"enemy_id":"melee_basic","count":6,"interval_ticks":24}],"clear_reward":{"coins":80,"xp":25}},
-    {"id":"stage_002","number":2,"name_key":"stage.002","boss":false,"groups":[{"enemy_id":"melee_basic","count":6,"interval_ticks":24}],"clear_reward":{"coins":90,"xp":28}},
-    {"id":"stage_003","number":3,"name_key":"stage.003","boss":false,"groups":[{"enemy_id":"fast_raider","count":6,"interval_ticks":22}],"clear_reward":{"coins":100,"xp":31}},
-    {"id":"stage_004","number":4,"name_key":"stage.004","boss":false,"groups":[{"enemy_id":"ranged_hexer","count":5,"interval_ticks":25}],"clear_reward":{"coins":110,"xp":34}},
-    {"id":"stage_005","number":5,"name_key":"stage.005","boss":false,"groups":[{"enemy_id":"armored_guard","count":4,"interval_ticks":27}],"clear_reward":{"coins":120,"xp":37}},
-    {"id":"stage_006","number":6,"name_key":"stage.006","boss":false,"groups":[{"enemy_id":"sky_harrier","count":6,"interval_ticks":22}],"clear_reward":{"coins":130,"xp":40}},
-    {"id":"stage_007","number":7,"name_key":"stage.007","boss":false,"groups":[{"enemy_id":"ember_shaman","count":5,"interval_ticks":24}],"clear_reward":{"coins":140,"xp":43}},
-    {"id":"stage_008","number":8,"name_key":"stage.008","boss":false,"groups":[{"enemy_id":"melee_basic","count":7,"interval_ticks":22},{"enemy_id":"fast_raider","count":4,"interval_ticks":22}],"clear_reward":{"coins":150,"xp":46}},
-    {"id":"stage_009","number":9,"name_key":"stage.009","boss":false,"groups":[{"enemy_id":"ranged_hexer","count":5,"interval_ticks":23},{"enemy_id":"sky_harrier","count":5,"interval_ticks":22}],"clear_reward":{"coins":160,"xp":49}},
-    {"id":"stage_010","number":10,"name_key":"stage.010","boss":true,"groups":[{"enemy_id":"ember_warlord","count":1,"interval_ticks":1}],"clear_reward":{"coins":300,"xp":110}},
-    {"id":"stage_011","number":11,"name_key":"stage.011","boss":false,"groups":[{"enemy_id":"armored_guard","count":6,"interval_ticks":24}],"clear_reward":{"coins":180,"xp":55}},
-    {"id":"stage_012","number":12,"name_key":"stage.012","boss":false,"groups":[{"enemy_id":"ember_shaman","count":6,"interval_ticks":23}],"clear_reward":{"coins":190,"xp":58}},
-    {"id":"stage_013","number":13,"name_key":"stage.013","boss":false,"groups":[{"enemy_id":"sky_harrier","count":7,"interval_ticks":21}],"clear_reward":{"coins":200,"xp":61}},
-    {"id":"stage_014","number":14,"name_key":"stage.014","boss":false,"groups":[{"enemy_id":"fast_raider","count":8,"interval_ticks":20}],"clear_reward":{"coins":210,"xp":64}},
-    {"id":"stage_015","number":15,"name_key":"stage.015","boss":false,"groups":[{"enemy_id":"melee_basic","count":8,"interval_ticks":21},{"enemy_id":"armored_guard","count":4,"interval_ticks":25}],"clear_reward":{"coins":220,"xp":67}},
-    {"id":"stage_016","number":16,"name_key":"stage.016","boss":false,"groups":[{"enemy_id":"ranged_hexer","count":7,"interval_ticks":22},{"enemy_id":"ember_shaman","count":5,"interval_ticks":24}],"clear_reward":{"coins":230,"xp":70}},
-    {"id":"stage_017","number":17,"name_key":"stage.017","boss":false,"groups":[{"enemy_id":"sky_harrier","count":8,"interval_ticks":20},{"enemy_id":"fast_raider","count":6,"interval_ticks":20}],"clear_reward":{"coins":240,"xp":73}},
-    {"id":"stage_018","number":18,"name_key":"stage.018","boss":false,"groups":[{"enemy_id":"armored_guard","count":7,"interval_ticks":22},{"enemy_id":"ranged_hexer","count":6,"interval_ticks":24}],"clear_reward":{"coins":250,"xp":76}},
-    {"id":"stage_019","number":19,"name_key":"stage.019","boss":false,"groups":[{"enemy_id":"ember_shaman","count":7,"interval_ticks":22},{"enemy_id":"sky_harrier","count":7,"interval_ticks":20}],"clear_reward":{"coins":260,"xp":79}},
-    {"id":"stage_020","number":20,"name_key":"stage.020","boss":true,"groups":[{"enemy_id":"frost_titan","count":1,"interval_ticks":1}],"clear_reward":{"coins":450,"xp":160}},
-    {"id":"stage_021","number":21,"name_key":"stage.021","boss":false,"groups":[{"enemy_id":"fast_raider","count":9,"interval_ticks":19},{"enemy_id":"sky_harrier","count":7,"interval_ticks":20}],"clear_reward":{"coins":280,"xp":85}},
-    {"id":"stage_022","number":22,"name_key":"stage.022","boss":false,"groups":[{"enemy_id":"armored_guard","count":8,"interval_ticks":21},{"enemy_id":"melee_basic","count":8,"interval_ticks":21}],"clear_reward":{"coins":290,"xp":88}},
-    {"id":"stage_023","number":23,"name_key":"stage.023","boss":false,"groups":[{"enemy_id":"ranged_hexer","count":8,"interval_ticks":21},{"enemy_id":"ember_shaman","count":7,"interval_ticks":22}],"clear_reward":{"coins":300,"xp":91}},
-    {"id":"stage_024","number":24,"name_key":"stage.024","boss":false,"groups":[{"enemy_id":"sky_harrier","count":9,"interval_ticks":19},{"enemy_id":"armored_guard","count":7,"interval_ticks":22}],"clear_reward":{"coins":310,"xp":94}},
-    {"id":"stage_025","number":25,"name_key":"stage.025","boss":false,"groups":[{"enemy_id":"fast_raider","count":10,"interval_ticks":18},{"enemy_id":"ranged_hexer","count":8,"interval_ticks":21}],"clear_reward":{"coins":320,"xp":97}},
-    {"id":"stage_026","number":26,"name_key":"stage.026","boss":false,"groups":[{"enemy_id":"ember_shaman","count":8,"interval_ticks":21},{"enemy_id":"armored_guard","count":8,"interval_ticks":21}],"clear_reward":{"coins":330,"xp":100}},
-    {"id":"stage_027","number":27,"name_key":"stage.027","boss":false,"groups":[{"enemy_id":"melee_basic","count":10,"interval_ticks":19},{"enemy_id":"sky_harrier","count":9,"interval_ticks":19}],"clear_reward":{"coins":340,"xp":103}},
-    {"id":"stage_028","number":28,"name_key":"stage.028","boss":false,"groups":[{"enemy_id":"ranged_hexer","count":9,"interval_ticks":20},{"enemy_id":"ember_shaman","count":9,"interval_ticks":20}],"clear_reward":{"coins":350,"xp":106}},
-    {"id":"stage_029","number":29,"name_key":"stage.029","boss":false,"groups":[{"enemy_id":"armored_guard","count":9,"interval_ticks":20},{"enemy_id":"fast_raider","count":10,"interval_ticks":18}],"clear_reward":{"coins":360,"xp":109}},
-    {"id":"stage_030","number":30,"name_key":"stage.030","boss":true,"groups":[{"enemy_id":"storm_matron","count":1,"interval_ticks":1}],"clear_reward":{"coins":600,"xp":220}}
+    {"id":"stage_001","number":1,"name_key":"stage.001","boss":false,"groups":[{"enemy_id":"melee_basic","count":10,"interval_ticks":36}],"clear_reward":{"coins":80,"xp":25}},
+    {"id":"stage_002","number":2,"name_key":"stage.002","boss":false,"groups":[{"enemy_id":"melee_basic","count":12,"interval_ticks":32},{"enemy_id":"fast_raider","count":4,"interval_ticks":28}],"clear_reward":{"coins":100,"xp":32}},
+    {"id":"stage_003","number":3,"name_key":"stage.003","boss":false,"groups":[{"enemy_id":"fast_raider","count":12,"interval_ticks":25}],"clear_reward":{"coins":125,"xp":40}},
+    {"id":"stage_004","number":4,"name_key":"stage.004","boss":false,"groups":[{"enemy_id":"melee_basic","count":10,"interval_ticks":27},{"enemy_id":"ranged_hexer","count":5,"interval_ticks":34}],"clear_reward":{"coins":150,"xp":48}},
+    {"id":"stage_005","number":5,"name_key":"stage.005","boss":false,"groups":[{"enemy_id":"fast_raider","count":14,"interval_ticks":22},{"enemy_id":"armored_guard","count":3,"interval_ticks":38}],"clear_reward":{"coins":185,"xp":58}},
+    {"id":"stage_006","number":6,"name_key":"stage.006","boss":false,"groups":[{"enemy_id":"ranged_hexer","count":8,"interval_ticks":29},{"enemy_id":"ember_shaman","count":4,"interval_ticks":36}],"clear_reward":{"coins":220,"xp":68}},
+    {"id":"stage_007","number":7,"name_key":"stage.007","boss":false,"groups":[{"enemy_id":"melee_basic","count":14,"interval_ticks":22},{"enemy_id":"sky_harrier","count":6,"interval_ticks":25}],"clear_reward":{"coins":255,"xp":78}},
+    {"id":"stage_008","number":8,"name_key":"stage.008","boss":false,"groups":[{"enemy_id":"fast_raider","count":16,"interval_ticks":19},{"enemy_id":"ranged_hexer","count":8,"interval_ticks":27}],"clear_reward":{"coins":295,"xp":90}},
+    {"id":"stage_009","number":9,"name_key":"stage.009","boss":false,"groups":[{"enemy_id":"armored_guard","count":7,"interval_ticks":28},{"enemy_id":"ember_shaman","count":7,"interval_ticks":30},{"enemy_id":"sky_harrier","count":6,"interval_ticks":23}],"clear_reward":{"coins":340,"xp":104}},
+    {"id":"stage_010","number":10,"name_key":"stage.010","boss":true,"groups":[{"enemy_id":"melee_basic","count":12,"interval_ticks":18},{"enemy_id":"fast_raider","count":8,"interval_ticks":16},{"enemy_id":"ranged_hexer","count":6,"interval_ticks":24},{"enemy_id":"ember_warlord","count":1,"interval_ticks":1}],"clear_reward":{"coins":650,"xp":230}},
+    {"id":"stage_011","number":11,"name_key":"stage.011","boss":false,"groups":[{"enemy_id":"fast_raider","count":18,"interval_ticks":18},{"enemy_id":"sky_harrier","count":7,"interval_ticks":23}],"clear_reward":{"coins":390,"xp":118}},
+    {"id":"stage_012","number":12,"name_key":"stage.012","boss":false,"groups":[{"enemy_id":"armored_guard","count":10,"interval_ticks":25},{"enemy_id":"melee_basic","count":12,"interval_ticks":22}],"clear_reward":{"coins":430,"xp":130}},
+    {"id":"stage_013","number":13,"name_key":"stage.013","boss":false,"groups":[{"enemy_id":"ranged_hexer","count":11,"interval_ticks":25},{"enemy_id":"ember_shaman","count":8,"interval_ticks":29}],"clear_reward":{"coins":470,"xp":142}},
+    {"id":"stage_014","number":14,"name_key":"stage.014","boss":false,"groups":[{"enemy_id":"sky_harrier","count":12,"interval_ticks":20},{"enemy_id":"fast_raider","count":12,"interval_ticks":18}],"clear_reward":{"coins":510,"xp":154}},
+    {"id":"stage_015","number":15,"name_key":"stage.015","boss":false,"groups":[{"enemy_id":"melee_basic","count":14,"interval_ticks":20},{"enemy_id":"armored_guard","count":8,"interval_ticks":25},{"enemy_id":"ranged_hexer","count":8,"interval_ticks":27}],"clear_reward":{"coins":555,"xp":168}},
+    {"id":"stage_016","number":16,"name_key":"stage.016","boss":false,"groups":[{"enemy_id":"armored_guard","count":12,"interval_ticks":23},{"enemy_id":"ember_shaman","count":9,"interval_ticks":27}],"clear_reward":{"coins":600,"xp":182}},
+    {"id":"stage_017","number":17,"name_key":"stage.017","boss":false,"groups":[{"enemy_id":"ranged_hexer","count":14,"interval_ticks":23},{"enemy_id":"sky_harrier","count":10,"interval_ticks":20}],"clear_reward":{"coins":645,"xp":196}},
+    {"id":"stage_018","number":18,"name_key":"stage.018","boss":false,"groups":[{"enemy_id":"fast_raider","count":18,"interval_ticks":17},{"enemy_id":"armored_guard","count":9,"interval_ticks":23},{"enemy_id":"ember_shaman","count":8,"interval_ticks":25}],"clear_reward":{"coins":690,"xp":210}},
+    {"id":"stage_019","number":19,"name_key":"stage.019","boss":false,"groups":[{"enemy_id":"melee_basic","count":18,"interval_ticks":18},{"enemy_id":"sky_harrier","count":13,"interval_ticks":18},{"enemy_id":"ranged_hexer","count":10,"interval_ticks":24}],"clear_reward":{"coins":735,"xp":224}},
+    {"id":"stage_020","number":20,"name_key":"stage.020","boss":true,"groups":[{"enemy_id":"armored_guard","count":12,"interval_ticks":21},{"enemy_id":"ember_shaman","count":8,"interval_ticks":24},{"enemy_id":"frost_titan","count":1,"interval_ticks":1}],"clear_reward":{"coins":900,"xp":320}},
+    {"id":"stage_021","number":21,"name_key":"stage.021","boss":false,"groups":[{"enemy_id":"fast_raider","count":20,"interval_ticks":16},{"enemy_id":"sky_harrier","count":12,"interval_ticks":18}],"clear_reward":{"coins":790,"xp":240}},
+    {"id":"stage_022","number":22,"name_key":"stage.022","boss":false,"groups":[{"enemy_id":"armored_guard","count":14,"interval_ticks":21},{"enemy_id":"ranged_hexer","count":12,"interval_ticks":22}],"clear_reward":{"coins":835,"xp":256}},
+    {"id":"stage_023","number":23,"name_key":"stage.023","boss":false,"groups":[{"enemy_id":"ember_shaman","count":13,"interval_ticks":23},{"enemy_id":"sky_harrier","count":14,"interval_ticks":17}],"clear_reward":{"coins":880,"xp":272}},
+    {"id":"stage_024","number":24,"name_key":"stage.024","boss":false,"groups":[{"enemy_id":"melee_basic","count":20,"interval_ticks":17},{"enemy_id":"armored_guard","count":12,"interval_ticks":21},{"enemy_id":"fast_raider","count":12,"interval_ticks":16}],"clear_reward":{"coins":925,"xp":288}},
+    {"id":"stage_025","number":25,"name_key":"stage.025","boss":false,"groups":[{"enemy_id":"ranged_hexer","count":16,"interval_ticks":20},{"enemy_id":"ember_shaman","count":14,"interval_ticks":22},{"enemy_id":"sky_harrier","count":12,"interval_ticks":17}],"clear_reward":{"coins":970,"xp":304}},
+    {"id":"stage_026","number":26,"name_key":"stage.026","boss":false,"groups":[{"enemy_id":"armored_guard","count":16,"interval_ticks":20},{"enemy_id":"fast_raider","count":18,"interval_ticks":15}],"clear_reward":{"coins":1015,"xp":320}},
+    {"id":"stage_027","number":27,"name_key":"stage.027","boss":false,"groups":[{"enemy_id":"melee_basic","count":22,"interval_ticks":16},{"enemy_id":"sky_harrier","count":16,"interval_ticks":16},{"enemy_id":"ranged_hexer","count":13,"interval_ticks":21}],"clear_reward":{"coins":1060,"xp":336}},
+    {"id":"stage_028","number":28,"name_key":"stage.028","boss":false,"groups":[{"enemy_id":"armored_guard","count":17,"interval_ticks":19},{"enemy_id":"ember_shaman","count":16,"interval_ticks":21},{"enemy_id":"fast_raider","count":16,"interval_ticks":15}],"clear_reward":{"coins":1105,"xp":352}},
+    {"id":"stage_029","number":29,"name_key":"stage.029","boss":false,"groups":[{"enemy_id":"ranged_hexer","count":18,"interval_ticks":19},{"enemy_id":"sky_harrier","count":18,"interval_ticks":15},{"enemy_id":"armored_guard","count":14,"interval_ticks":19}],"clear_reward":{"coins":1150,"xp":368}},
+    {"id":"stage_030","number":30,"name_key":"stage.030","boss":true,"groups":[{"enemy_id":"armored_guard","count":16,"interval_ticks":19},{"enemy_id":"ember_shaman","count":12,"interval_ticks":21},{"enemy_id":"sky_harrier","count":12,"interval_ticks":16},{"enemy_id":"storm_matron","count":1,"interval_ticks":1}],"clear_reward":{"coins":1400,"xp":500}}
   ],
   "skill_source": {
     "source_grade": "B/C",

@@ -28,12 +28,59 @@ func _run() -> void:
 		for viewport_size in [Vector2i(1280, 720), Vector2i(1366, 768), Vector2i(1920, 1080), Vector2i(2560, 1440)]:
 			await _check_scene(menu_scene, "MainMenu-%s" % locale, viewport_size)
 			await _check_scene(gameplay_scene, "Gameplay-%s" % locale, viewport_size)
+		await _check_window_scale(app, gameplay_scene, menu_scene, locale)
 	app.set("settings", original_settings)
+	app.call("_apply_settings", false)
 	app.set("profile", original_profile)
 	for failure in failures:
 		push_error("[LAYOUT FAIL] " + failure)
-	print("[LAYOUT] 2 locales x 4 resolutions x menu/gameplay states checked; failures=%d" % failures.size())
+	print("[LAYOUT] 2 locales x 4 resolutions x menu/gameplay states + 6 window sizes x 9 UI scales; failures=%d" % failures.size())
 	quit(failures.size())
+
+
+func _check_window_scale(app: Node, gameplay_scene: PackedScene, menu_scene: PackedScene, locale: String) -> void:
+	# The fixed-size SubViewport tests cannot detect an incorrect Window
+	# transform, cropped world edges or HUD overlap at non-default zoom.
+	var original_size := root.size
+	app.get("settings")["ui_scale"] = 1.25
+	app.call("_apply_settings", false)
+	var game := gameplay_scene.instantiate() as Node2D
+	root.add_child(game)
+	game.set_physics_process(false)
+	var status := game.find_child("StatusPanel", true, false) as Control
+	var readout := game.find_child("TacticalReadout", true, false) as Control
+	var dock := game.find_child("SkillDock", true, false) as Control
+	var world := Vector2(1920, 1080)
+	for dimensions in [Vector2i(1280, 720), Vector2i(1366, 768), Vector2i(1920, 1080), Vector2i(2560, 1440), Vector2i(1280, 960), Vector2i(1680, 720)]:
+		root.size = dimensions
+		for percent in range(85, 126, 5):
+			var factor := float(percent) / 100.0
+			app.get("settings")["ui_scale"] = factor
+			app.call("_apply_settings", false)
+			await process_frame
+			var label := "%s %s %d%%" % [locale, root.size, percent]
+			var visible_rect := root.get_visible_rect()
+			var transform := game.get_global_transform_with_canvas()
+			_expect((transform * world).is_equal_approx(visible_rect.end), label + " shows the full battlefield")
+			_expect((transform.affine_inverse() * visible_rect.get_center()).is_equal_approx(world * 0.5), label + " aims at the world center")
+			_expect(is_equal_approx(root.content_scale_factor, factor) and dock.get_global_transform_with_canvas().get_scale().is_equal_approx(Vector2.ONE), label + " preserves HUD zoom")
+			_expect(visible_rect.encloses(dock.get_global_rect()) and visible_rect.encloses(status.get_global_rect()), label + " keeps both HUD corners accessible")
+			_expect(not readout.get_global_rect().intersects(status.get_global_rect()) and not readout.get_global_rect().intersects(dock.get_global_rect()), label + " separates the tactical readout")
+			var physical := root.get_final_transform() * visible_rect
+			var fit := minf(root.size.x / world.x, root.size.y / world.y)
+			_expect((physical.size - world * fit).length() < 2.0 and (physical.get_center() - Vector2(root.size) * 0.5).length() < 2.0, label + " centers the letterboxed playfield")
+	game.free()
+	_expect(root.canvas_transform.is_equal_approx(Transform2D.IDENTITY), locale + " restores the menu canvas")
+	root.size = Vector2i(1280, 960)
+	var menu := menu_scene.instantiate() as Control
+	root.add_child(menu)
+	await process_frame
+	await process_frame
+	var overflow: Array[String] = []
+	_collect_out_of_bounds(menu, root.get_visible_rect(), overflow)
+	_expect(overflow.is_empty(), "%s menu at 125%%: %s" % [locale, overflow])
+	menu.free()
+	root.size = original_size
 
 
 func _check_scene(scene: PackedScene, scene_name: String, viewport_size: Vector2i) -> void:

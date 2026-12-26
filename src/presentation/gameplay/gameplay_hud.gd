@@ -32,6 +32,9 @@ var _boss_panel: PanelContainer
 var _boss_bar: ProgressBar
 var _boss_name: Label
 var _tactical_label: Label
+var _skill_descriptions := {}
+var _last_labels := {}
+var _last_locale := ""
 
 
 func _ready() -> void:
@@ -160,9 +163,13 @@ func _build_feedback_label() -> void:
 	add_child(feedback_label)
 	_tactical_label = _label("", 18, Color("d8ddcf"))
 	_tactical_label.name = "TacticalReadout"
-	_tactical_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_tactical_label.position = Vector2(-125, -66)
-	_tactical_label.size = Vector2(420, 38)
+	# Stretch only into the free space between StatusPanel and SkillDock,
+	# including at 125% UI zoom where the viewport is 1536 logical px wide.
+	_tactical_label.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_tactical_label.offset_left = 790
+	_tactical_label.offset_right = -450
+	_tactical_label.offset_top = -66
+	_tactical_label.offset_bottom = -28
 	_tactical_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_tactical_label)
 
@@ -210,6 +217,31 @@ func _build_skill_buttons() -> void:
 
 
 func update_snapshot(snapshot: Dictionary) -> void:
+	var locale := str(GameApp.settings.get("language", "zh_CN"))
+	if locale != _last_locale:
+		_last_locale = locale
+		_last_labels.clear()
+		_skill_descriptions.clear()
+	_update_skill_buttons(snapshot)
+	_update_boss_bar(snapshot)
+	var rate := int(GameApp.content.rules.get("simulation_tick_rate", 30))
+	var defenses: Dictionary = snapshot.get("defenses", {})
+	# Only retain scalar display values. Never keep an entire run snapshot
+	# alive or use the same mutable object as the next comparison.
+	var labels := {
+		"wall": snapshot.get("wall_hp"), "wall_max": snapshot.get("wall_max_hp"),
+		"mana": snapshot.get("mana"), "max_mana": snapshot.get("max_mana"),
+		"stage": snapshot.get("stage_number"), "wave": snapshot.get("wave"),
+		"waves": snapshot.get("wave_total"), "kills": snapshot.get("kills"),
+		"spawned": snapshot.get("spawned"), "total": snapshot.get("spawn_total"),
+		"duration": snapshot.get("spawn_duration_ticks"), "coins": snapshot.get("coins_earned"),
+		"seconds": int(snapshot.get("tick", 0)) / rate, "enemies": snapshot.get("enemies", []).size(),
+		"weapon": snapshot.get("weapon_id"), "name": snapshot.get("weapon_name_key"),
+		"moat": defenses.get("lava_moat_level"), "tower": defenses.get("magic_tower_level")
+	}
+	if labels == _last_labels:
+		return
+	_last_labels = labels
 	_wall_bar.max_value = maxi(1, int(snapshot.get("wall_max_hp", 1)))
 	_wall_bar.value = int(snapshot.get("wall_hp", 0))
 	_wall_bar.tooltip_text = "%s %d / %d" % [GameApp.text("hud.wall"), _wall_bar.value, _wall_bar.max_value]
@@ -225,7 +257,7 @@ func update_snapshot(snapshot: Dictionary) -> void:
 	_progress_bar.value = int(snapshot.get("spawned", 0))
 	_progress_bar.tooltip_text = "%s %d / %d" % [GameApp.text("hud.wave"), int(snapshot.get("spawned", 0)), int(snapshot.get("spawn_total", 0))]
 	var tick_rate := float(GameApp.content.rules.get("simulation_tick_rate", 30))
-	_progress_bar.tooltip_text += "\n" + GameApp.text("hud.spawn_window") % [float(snapshot.get("spawn_duration_ticks", 0)) / tick_rate, float(snapshot.get("tick", 0)) / tick_rate]
+	_progress_bar.tooltip_text += "\n" + GameApp.text("hud.spawn_window") % [float(snapshot.get("spawn_duration_ticks", 0)) / tick_rate, float(labels.seconds)]
 	_coin_label.text = ResearchText.compact(int(snapshot.get("coins_earned", 0)))
 	var elapsed := int(float(snapshot.get("tick", 0)) / tick_rate)
 	_tactical_label.text = GameApp.text("hud.tactical") % [snapshot.get("enemies", []).size(), elapsed / 60, elapsed % 60]
@@ -233,28 +265,30 @@ func update_snapshot(snapshot: Dictionary) -> void:
 	_wall_value_label.add_theme_color_override("font_color", Color("ffb1a1") if low_wall else Color.WHITE)
 	_weapon_label.text = GameApp.text(str(snapshot.get("weapon_name_key", "weapon.basic_bow")))
 	_weapon_icon.texture = Art.texture(str(snapshot.get("weapon_id", "basic_bow")))
-	var defenses: Dictionary = snapshot.get("defenses", {})
 	_moat_label.text = str(defenses.get("lava_moat_level", 0))
 	_defense_label.text = str(defenses.get("magic_tower_level", 0))
 	_defense_label.tooltip_text = "%s %d / %s %d" % [GameApp.text("hud.lava_moat"), int(defenses.get("lava_moat_level", 0)), GameApp.text("hud.magic_tower"), int(defenses.get("magic_tower_level", 0))]
-	_update_skill_buttons(snapshot)
-	_update_boss_bar(snapshot)
 
 
 func _update_skill_buttons(snapshot: Dictionary) -> void:
 	var selected := str(snapshot.get("selected_skill", ""))
 	var cooldowns: Dictionary = snapshot.get("skill_cooldowns", {})
 	var mana := int(snapshot.get("mana", 0))
-	for skill_id in skill_buttons.keys():
+	for skill_id in skill_buttons:
 		var button: SkillButton = skill_buttons[skill_id]
 		var cooldown := int(cooldowns.get(skill_id, 0))
-		var definition: Dictionary = snapshot.get("skill_definitions", {}).get(skill_id, _skill_definition(skill_id))
+		var definition: Dictionary = snapshot.get("skill_definitions", {}).get(skill_id, {})
+		if definition.is_empty():
+			definition = _skill_definition(skill_id)
 		var max_cooldown := maxi(1, int(definition.get("cooldown_ticks", 1)))
 		var mana_cost := int(definition.get("mana_cost", 0))
 		button.tier = int(definition.get("tier", 1))
 		button.mana_cost = mana_cost
 		button.cooldown_seconds = ceili(float(cooldown) / float(GameApp.content.rules.get("simulation_tick_rate", 30)))
-		button.tooltip_text = GameApp.text(str(definition.get("name_key", ""))) + "\n" + SkillText.summary(definition, GameApp.text, int(GameApp.content.rules.get("simulation_tick_rate", 30)))
+		if _skill_descriptions.get(skill_id) != definition:
+			button.tooltip_text = GameApp.text(str(definition.get("name_key", ""))) + "\n" + SkillText.summary(definition, GameApp.text, int(GameApp.content.rules.get("simulation_tick_rate", 30)))
+			_skill_descriptions[skill_id] = definition.duplicate(true)
+			button.queue_redraw()
 		button.set_state(float(cooldown) / float(max_cooldown), mana >= mana_cost, selected == skill_id)
 
 
@@ -273,7 +307,16 @@ func _update_boss_bar(snapshot: Dictionary) -> void:
 			break
 	_boss_panel.visible = not boss.is_empty()
 	if not boss.is_empty():
-		_boss_name.text = GameApp.text(str(boss.get("name_key", "enemy.boss")))
+		var title := GameApp.text(str(boss.get("name_key", "enemy.boss")))
+		var remaining := int(boss.get("special_interval_ticks", 0)) - int(boss.get("special_counter", 0))
+		var rate := float(GameApp.content.rules.get("simulation_tick_rate", 30))
+		var warning := remaining > 0 and remaining <= rate and int(boss.get("stun_ticks", 0)) <= 0 and int(boss.get("freeze_ticks", 0)) <= 0
+		if warning:
+			var frost := str(boss.get("special", "")) == "frost_nova"
+			title += "   ·   " + GameApp.text("hud.freeze_warning" if frost else "hud.wall_warning") % (ceilf(10.0 * remaining / rate) / 10.0)
+		if _boss_name.text != title:
+			_boss_name.text = title
+			_boss_name.add_theme_color_override("font_color", Color("ffe08c") if warning else Color("f3b1a0"))
 		_boss_bar.max_value = int(boss.get("max_hp", 1))
 		_boss_bar.value = int(boss.get("hp", 0))
 
