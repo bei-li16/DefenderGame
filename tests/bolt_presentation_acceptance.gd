@@ -185,9 +185,38 @@ func _check_rendering() -> void:
 			unique[signature] = true
 		_expect(unique.size() == 4, "four weapons produce four distinct physical bolt designs")
 		_expect(nocked_signatures.size() == 4, "four weapons produce distinct nocked artwork")
+	_check_volley_buffer()
 	await _check_impacts()
 	game.free()
 	viewport.free()
+
+
+func _check_volley_buffer() -> void:
+	var batch := Bolt.new()
+	var shots: Array = []
+	for id in EXPECTED:
+		shots.clear()
+		for i in 17:
+			shots.append({"weapon_id": id, "x_milli": (550 + 62 * i) * 1000, "y_milli": 500000, "vx_milli": 30000, "vy_milli": -40000})
+		for count in [17, 4, 3, 0]:
+			shots.resize(count)
+			batch.sync(shots, id)
+			_expect((batch._sheet != null) == (count >= 4), id + " uses only the current volley, count=" + str(count))
+			if count < 4:
+				continue
+			var row := int(Bolt.ROWS[id])
+			var uv: Vector2 = batch._uvs[0] * Bolt.SOURCE_SIZE
+			_expect(is_equal_approx(uv.y, Bolt.BANDS[row].x), id + " selects its own row after a weapon switch")
+			var i := int(count) - 1
+			var top: Vector2 = batch._vertices[4 * i]
+			var u: Vector2 = batch._vertices[4 * i + 1] - top
+			var v: Vector2 = batch._vertices[4 * i + 3] - top
+			var tip: Vector2 = top + u * Bolt.TIPS[row].x / Bolt.SOURCE_SIZE.x + v * (Bolt.TIPS[row].y - uv.y) / (Bolt.BANDS[row].y - uv.y)
+			_expect(batch._vertices.size() == count * 4 and tip.distance_to(Vector2(550 + 62 * i, 500)) < 0.01, id + " keeps the angled tip at the hit coordinate after shrink")
+	for id in EXPECTED:
+		shots.append({"weapon_id": id, "x_milli": 100000, "y_milli": 300000, "vx_milli": 90000, "vy_milli": 100})
+	batch.sync(shots, "basic_bow")
+	_expect(batch._sheet == null, "mixed weapon rows preserve individual paint order")
 
 
 func _check_impacts() -> void:

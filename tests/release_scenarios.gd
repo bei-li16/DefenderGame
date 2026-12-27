@@ -1,6 +1,7 @@
 extends Node
 ## Entry scene only for the isolated instrumented Release built by
 ## tools/measure_release.ps1. Never installed in the distributed game.
+const Motion = preload("res://src/presentation/art/creature_animation.gd")
 var game: Node
 var session: Node
 var phase := ""
@@ -29,14 +30,16 @@ func _run() -> void:
 		GameApp.settings.merge({"quality": "high", "auto_fire": false}, true)
 		GameApp.current_seed = 8301
 		GameApp.current_stage_id = "stage_001"
+		var menu_start := Time.get_ticks_usec()
 		var menu := (load("res://scenes/main_menu.tscn") as PackedScene).instantiate()
 		add_child(menu)
-		await _sample("menu")
+		await _sample("menu", menu_start)
 		menu.queue_free()
 		await get_tree().process_frame
 		for kind in ["normal", "dense", "spells", "boss"]:
+			var battle_start := Time.get_ticks_usec()
 			_make_battle(kind)
-			await _sample(kind)
+			await _sample(kind, battle_start)
 			if kind == "boss":
 				game.call("_show_pause")
 				await _sample("pause")
@@ -73,12 +76,18 @@ func _make_battle(kind: String) -> void:
 	session.set_physics_process(false)
 	var model = session.get("_model")
 	model.spawn_queue.clear()
+	var roster := PackedStringArray()
 	var number := 100 if kind == "dense" else (8 if kind == "normal" else 18)
 	for i in range(number):
 		var id := str(["fast_raider", "melee_basic", "armored_guard", "sky_harrier"][i % 4])
 		if kind == "boss" and i == 0:
 			id = "ember_warlord"
+		if not roster.has(id):
+			roster.append(id)
 		model.spawn_queue.append({"enemy_id": id, "tick": 1, "y_milli": 180000 + (i * 137 % 690) * 1000})
+	# The injected waves replace the actual stage_001 roster after _ready.
+	# Include the replacement sheets in entryMs, never lazy-load in _draw.
+	Motion.prepare_stage(roster)
 	model.step([])
 	for i in range(model.enemies.size()):
 		var enemy: Dictionary = model.enemies[i]
@@ -113,11 +122,25 @@ func _save(name: String, value: String) -> void:
 	file.close()
 
 
-func _sample(kind: String) -> void:
-	await get_tree().create_timer(1.0, true, false, true).timeout
+func _sample(kind: String, requested_at: int = 0) -> void:
+	var entry_ms := 0.0
+	var warmup_max := 0
+	if requested_at != 0:
+		await RenderingServer.frame_post_draw
+		entry_ms = (Time.get_ticks_usec() - requested_at) / 1000.0
+	# Scene construction, screenshot encoding and catch-up ticks can consume
+	# the delta of a SceneTreeTimer. Measure a real second after first paint.
+	var warmup := Time.get_ticks_usec()
+	var previous := warmup
+	while previous - warmup < 1000000:
+		await get_tree().process_frame
+		var now := Time.get_ticks_usec()
+		warmup_max = maxi(warmup_max, now - previous)
+		previous = now
 	simulation.clear()
 	counts = {}
 	var frames: Array[int] = []
+	var calls := 0
 	_save("phase", str(repeat, "-", kind))
 	var start := Time.get_ticks_usec()
 	var last := start
@@ -126,12 +149,14 @@ func _sample(kind: String) -> void:
 		await get_tree().process_frame
 		var now := Time.get_ticks_usec()
 		frames.append(now - last)
+		calls += RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
 		last = now
 	measuring = false
 	_save("phase", "")
 	simulation.sort()
 	frames.sort()
 	report.append({"round": repeat, "phase": kind, "window": str(DisplayServer.window_get_size()), "mode": DisplayServer.window_get_mode(),
+		"entryMs": entry_ms, "warmupMax": warmup_max / 1000.0, "drawCalls": float(calls) / frames.size(),
 		"vsync": DisplayServer.window_get_vsync_mode(), "nodes": get_tree().get_node_count(), "fps": frames.size() * 1e6 / (last - start),
 		"frame95": frames[int((frames.size() - 1) * 0.95)] / 1000.0, "frame99": frames[int((frames.size() - 1) * 0.99)] / 1000.0,
 		"frameMax": frames.max() / 1000.0, "static": OS.get_static_memory_usage(), "ticks": simulation.size(), "counts": counts,

@@ -42,6 +42,8 @@ func _run() -> void:
 func _check_stage_cache() -> void:
 	Motion.prepare_stage(PackedStringArray(["fast_raider", "ember_shaman"]))
 	_expect(Art._textures.has("anim_spike") and Art._textures.has("anim_tentacle") and Art._textures.has("anim_mage"), "stage preloads both raider skins and shared mage sheet")
+	for key in ["spike", "tentacle", "mage"]:
+		_expect(Motion._bounds.has(key) and Motion._frames.has(key) and not Motion._frames[key].slice(0, Motion.COLUMNS).has(null), "walking cycle is ready before first draw: " + key)
 	_expect(not Art._textures.has("anim_dragon") and not Motion._frames.has("dragon") and not Art._regions.has("anim_dragon"), "stage evicts unused boss atlas and frames")
 	var mage := Motion.cell("mage", 0, 0)
 	Motion.prepare_stage(PackedStringArray(["ranged_hexer"]))

@@ -35,6 +35,7 @@ func sync(enemies: Array) -> void:
 		var local: Dictionary = actor["enemy"]
 		var tags: Array = enemy.get("tags", EMPTY_TAGS)
 		if local.get("enemy_id") != enemy.get("enemy_id", "") or local.get("tags") != tags:
+			actor["cell_index"] = -1
 			local["enemy_id"] = enemy.get("enemy_id", "")
 			local["tags"] = tags.duplicate()
 			actor["definition"] = Art.creature(enemy)
@@ -174,9 +175,17 @@ func _draw_actor(canvas: CanvasItem, actor: Dictionary) -> void:
 	var settings: Dictionary = Motion.SETTINGS[art]
 	var feet := center + Vector2(0, float(settings["floor"]))
 	Effects.shadow(canvas, feet, float(settings["size"]) * 0.28, alpha)
-	var rect := Motion.rectangle(art, int(pose["row"]), int(pose["frame"]), center)
-	# Preserve the authored pixel aspect ratio and per-frame foot pivot.
-	Art.draw_sprite(canvas, Motion.cell(art, int(pose["row"]), int(pose["frame"])), rect.get_center(), rect.size, 0, tint)
+	# Animation advances at 7–14 fps. Reuse the local bounds and sheet
+	# selection while the same pose interpolates between physics ticks.
+	var index := int(pose.row) * Motion.COLUMNS + int(pose.frame)
+	if actor["cell_index"] != index:
+		actor["cell_index"] = index
+		actor["cell"] = Motion.cell(art, pose.row, pose.frame)
+		actor["bounds"] = Motion.rectangle(art, pose.row, pose.frame, Vector2.ZERO)
+	var rect: Rect2 = actor["bounds"]
+	rect.position += center
+	var cell: AtlasTexture = actor["cell"]
+	canvas.draw_texture_rect_region(cell.atlas, rect, cell.region, tint, false, false)
 	if actor.has("death"):
 		Effects.collapse(canvas, actor, feet, art)
 	else:

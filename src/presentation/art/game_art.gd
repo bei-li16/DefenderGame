@@ -21,6 +21,8 @@ const FILES := {
 	"basic_bow": "武器图标1", "hurricane_bow": "武器图标2",
 	"phantom_bow": "武器图标3", "power_bow": "武器图标4",
 }
+# "turret" is a legacy alias of the ballista sheet. Request it only once.
+const BATTLE_KEYS: Array[String] = ["wall", "masonry", "ballista", "bolt_types", "courtyard", "fortress_fx", "vfx_fire", "vfx_ice", "vfx_lightning"]
 const CREATURES := {
 	"melee_basic": {"art": "snail", "motion": "scuttle", "width": 116.0},
 	"fast_raider": {"art": "tentacle", "motion": "tentacle", "width": 108.0},
@@ -36,9 +38,40 @@ static var _textures: Dictionary = {}
 static var _regions: Dictionary = {}
 static var _quads: Dictionary = {}
 static var _region_quads: Dictionary = {}
+static var _pending_key := ""
+static var _pending_path := ""
+
+
+# One outstanding request at a time keeps disk and upload work spread across
+# menu frames. The main thread is the sole owner of the registry.
+static func warm_texture(key: String) -> bool:
+	if not _pending_key.is_empty():
+		if ResourceLoader.load_threaded_get_status(_pending_path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			return false
+		texture(_pending_key)
+	if _textures.has(key):
+		return true
+	var path := "res://Gamematerials/%s.png" % FILES[key]
+	if ResourceLoader.load_threaded_request(path, "Texture2D") == OK:
+		_pending_key = key
+		_pending_path = path
+		return false
+	# A failed speculative request must not prevent a normal synchronous load.
+	return true
+
+
+static func _finish_request() -> Texture2D:
+	var resource := ResourceLoader.load_threaded_get(_pending_path) as Texture2D
+	_pending_key = ""
+	_pending_path = ""
+	return resource
 
 
 static func texture(key: String) -> Texture2D:
+	if key == _pending_key and not key.is_empty():
+		var resource := _finish_request()
+		if resource != null:
+			_textures[key] = resource
 	if not _textures.has(key):
 		if not FILES.has(key):
 			return null
@@ -47,6 +80,8 @@ static func texture(key: String) -> Texture2D:
 
 
 static func release_texture(key: String) -> void:
+	if key == _pending_key and not key.is_empty():
+		_finish_request()
 	if _regions.has(key):
 		for atlas in _regions[key].values():
 			_region_quads.erase(atlas)

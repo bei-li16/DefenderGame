@@ -33,6 +33,7 @@ const QUALITY_PROFILES := {
 }
 
 var _creatures := CreatureVisuals.new()
+var _bolts := BoltVisuals.new()
 var _bow_recoil := 0.0
 var _reload_seconds := 0.25
 var _rail_clear := true
@@ -107,9 +108,8 @@ func _ready() -> void:
 	)
 	get_window().focus_entered.connect(func() -> void: _pointer_inside_window = true)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	for key in Art.FILES:
-		if key not in ["menu", "battle", "lava"] and not key.begins_with("anim_"):
-			Art.texture(key)
+	for key in Art.BATTLE_KEYS:
+		Art.texture(key)
 	GameApp.audio.play_music("battle", float(GameApp.settings.get("music_volume", 0.65)))
 	GameApp.audio.set_ducked(false)
 	_build_hud()
@@ -325,6 +325,7 @@ func _on_snapshot(value: Dictionary) -> void:
 	# The model appends volleys in launch order and removes expired bolts
 	# in place. Avoid painting an extra loaded arrow across a departing one.
 	var shots: Array = value.get("projectiles", [])
+	_bolts.sync(shots, value.get("weapon_id", "basic_bow"))
 	_rail_clear = true
 	if not shots.is_empty():
 		var newest: Dictionary = shots.back()
@@ -921,6 +922,7 @@ func _damage_float(target_id: int, source: String, amount: int, flags: int) -> v
 	entry.flags |= flags
 	var prefix := ("!" if entry.flags & 1 else "") + ("»" if entry.flags & 2 else "")
 	entry.text = "%s-%s" % [prefix, entry.amount]
+	entry.erase("line")
 	entry.color = Color("ffae60") if entry.flags & 2 else (Color("ffe17f") if entry.flags & 1 else _damage_color(source))
 	entry.font_size = 25 if entry.flags else 21
 
@@ -988,8 +990,7 @@ func _draw() -> void:
 	# The complete fortress already contains its own architectural occlusion.
 	# Draw it once over contacting attackers, then its independently aimed bow.
 	_draw_castle(detail)
-	for projectile in snapshot.get("projectiles", []):
-		_draw_projectile(projectile)
+	_bolts.draw_volley(self, snapshot.get("projectiles", []), snapshot.get("weapon_id", "basic_bow"))
 	_draw_falling_spells()
 	for effect in effects:
 		if crowded and effect.kind == "spell" and effect.age >= 0.14:
@@ -1003,8 +1004,16 @@ func _draw() -> void:
 		var color: Color = text_data["color"]
 		color.a = alpha
 		var text_position := Vector2(clampf(float(text_data["x"]) - 70, 260, 1770), clampf(float(text_data["y"]), 160, 900))
-		draw_string_outline(ThemeDB.fallback_font, text_position, str(text_data["text"]), HORIZONTAL_ALIGNMENT_CENTER, 140, int(text_data["font_size"]), 5, Color(0.02, 0.035, 0.065, alpha * 0.9))
-		draw_string(ThemeDB.fallback_font, text_position, str(text_data["text"]), HORIZONTAL_ALIGNMENT_CENTER, 140, int(text_data["font_size"]), color)
+		var line: TextLine = text_data.get("line")
+		if line == null:
+			line = TextLine.new()
+			line.width = 140
+			line.alignment = HORIZONTAL_ALIGNMENT_CENTER
+			line.add_string(text_data.text, ThemeDB.fallback_font, text_data.font_size)
+			text_data["line"] = line
+		text_position.y -= line.get_line_ascent()
+		line.draw_outline(get_canvas_item(), text_position, 5, Color(0.02, 0.035, 0.065, alpha * 0.9))
+		line.draw(get_canvas_item(), text_position, color)
 	draw_set_transform(Vector2.ZERO)
 	# Aiming overlays belong to the pointer, never to the screen shake.
 	if not _pointer_cursor_kind().is_empty():
@@ -1040,7 +1049,8 @@ func _draw_castle(detail: float) -> void:
 func _draw_enemy(enemy: Dictionary) -> void:
 	var position: Vector2 = _creatures.draw_enemy(self, enemy)
 	var radius := float(enemy["collision_radius_milli"]) / 1000.0
-	SpellVisuals.status(self, enemy, position, radius, _elapsed_visual)
+	if int(enemy.get("burn_ticks", 0)) > 0 or int(enemy.get("freeze_ticks", 0)) > 0 or int(enemy.get("stun_ticks", 0)) > 0:
+		SpellVisuals.status(self, enemy, position, radius, _elapsed_visual)
 	if int(enemy.get("poison_ticks", 0)) > 0:
 		# Bubbles + a distinct damage colour keep poison readable beside burn/ice.
 		for bubble in range(3):
@@ -1057,16 +1067,14 @@ func _draw_enemy_health(enemy: Dictionary) -> void:
 	var bar_width := radius * 2.0
 	var bar_y := position.y + float(actor["bar_offset"])
 	var hp_ratio := float(enemy["hp"]) / maxf(1.0, float(enemy["max_hp"]))
-	var frame := Rect2(position.x - radius - 2, bar_y - 2, bar_width + 4, 10)
-	draw_rect(frame, Color("1b1824"))
-	draw_rect(frame, Color("858b7a"), false, 1)
-	draw_rect(Rect2(position.x - radius, bar_y, bar_width * hp_ratio, 6), Color("4c9163"))
-	draw_line(Vector2(position.x - radius, bar_y), Vector2(position.x - radius + bar_width * hp_ratio, bar_y), Color("a7d8ab"), 1)
-
-func _draw_projectile(projectile: Dictionary) -> void:
-	# Weapon identity defines the physical bolt. Crit/poison feedback belongs
-	# to impacts and affected enemies, never a random in-flight recoloring.
-	BoltVisuals.draw(self, projectile, str(snapshot.get("weapon_id", "basic_bow")))
+	# Use only filled rectangles. Keeping the entire row of bars in one
+	# canvas batch avoids alternating line and quad draws for every actor.
+	var left := position.x - radius
+	var width := bar_width * hp_ratio
+	draw_rect(Rect2(left - 2.5, bar_y - 2.5, bar_width + 5, 11), Color("858b7a"))
+	draw_rect(Rect2(left - 1.5, bar_y - 1.5, bar_width + 3, 9), Color("1b1824"))
+	draw_rect(Rect2(left, bar_y, width, 6), Color("4c9163"))
+	draw_rect(Rect2(left, bar_y - 0.5, width, 1), Color("a7d8ab"))
 
 func _draw_effect(effect: Dictionary, detail: float) -> void:
 	var kind := str(effect.get("kind", ""))

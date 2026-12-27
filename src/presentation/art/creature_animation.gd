@@ -19,18 +19,26 @@ static var _frames: Dictionary = {}
 static var _bounds: Dictionary = {}
 
 
-static func prepare_stage(enemy_ids: PackedStringArray) -> void:
-	# Keep shared sheets across retries. Both the frame and mesh registries
-	# hold AtlasTexture references, so release them together at stage changes.
+static func stage_sheets(enemy_ids: PackedStringArray) -> Dictionary:
 	var required := {}
 	for id in enemy_ids:
 		if Art.CREATURES.has(id):
 			required[Art.CREATURES[id]["art"]] = true
 		if id == "fast_raider":
 			required["spike"] = true
+	return required
+
+
+static func prepare_stage(enemy_ids: PackedStringArray) -> void:
+	# Keep shared sheets across retries. Evict every owner of an unused sheet.
+	var required := stage_sheets(enemy_ids)
 	for art in SETTINGS:
 		if required.has(art):
 			Art.texture("anim_" + art)
+			# Parse the layout and resolve the walking cycle before the first spawn.
+			rectangle(art, 0, 0, Vector2.ZERO)
+			for frame in COLUMNS:
+				cell(art, 0, frame)
 		else:
 			_frames.erase(art)
 			Art.release_texture("anim_" + art)

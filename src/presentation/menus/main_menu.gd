@@ -15,6 +15,9 @@ const Art = preload("res://src/presentation/art/game_art.gd")
 const ElementIcon = preload("res://src/presentation/art/element_icon.gd")
 const SpellIcons = preload("res://src/presentation/art/spell_icons.gd")
 const CreatureAnimation = preload("res://src/presentation/art/creature_animation.gd")
+const Courtyard = preload("res://src/presentation/art/courtyard_view.gd")
+const Castle = preload("res://src/presentation/art/castle_view.gd")
+const Fortress = preload("res://src/presentation/art/fortress_visuals.gd")
 const UiAssets = preload("res://src/presentation/art/ui_assets.gd")
 
 var _content_panel: PanelContainer
@@ -31,6 +34,8 @@ var _research_detail_refresh: Callable
 var _research_selection: Dictionary = {}
 var _research_offsets: Dictionary = {}
 var _settings_note: Label
+var _warm_keys: Array[String] = []
+var _warm_step := 0
 
 const WEAPON_GLYPHS := {
 	"basic_bow": "🏹",
@@ -41,6 +46,7 @@ const WEAPON_GLYPHS := {
 
 
 func _ready() -> void:
+	set_process(false)
 	theme = UiTheme.create()
 	GameApp.audio.play_music("menu", float(GameApp.settings.get("music_volume", 0.65)))
 	GameApp.audio.set_ducked(false)
@@ -50,6 +56,46 @@ func _ready() -> void:
 	if GameApp.menu_destination == "research":
 		GameApp.menu_destination = ""
 		_show_upgrades()
+
+
+func _plan_warmup(stage_number: int) -> void:
+	if DisplayServer.get_name().contains("headless") or get_viewport() != get_tree().root:
+		return
+	var rules := GameApp.content.rules
+	var stage := StageCatalog.resolve(rules, StageCatalog.id_for(stage_number))
+	var ids := PackedStringArray()
+	for group in stage.get("groups", []):
+		var id := str(group["enemy_id"])
+		if not ids.has(id):
+			ids.append(id)
+	_warm_keys.clear()
+	var moat := ResearchCatalog.level(rules, GameApp.profile, "lava_moat") > 0
+	_warm_keys.append("lava" if moat else "battle")
+	for art in CreatureAnimation.stage_sheets(ids):
+		_warm_keys.append("anim_" + art)
+	_warm_keys.append_array(Art.BATTLE_KEYS)
+	_warm_step = 0
+	set_process(true)
+
+
+func _process(_delta: float) -> void:
+	# Defer speculative work until the UI is on screen. No input, save or
+	# combat state is changed and an immediate Continue still works.
+	if _warm_step == 0:
+		_warm_step = 1
+		return
+	var ready := GameApp.warm_gameplay_scene()
+	while not _warm_keys.is_empty() and Art.warm_texture(_warm_keys.front()):
+		_warm_keys.pop_front()
+	match _warm_step:
+		1: Courtyard.prepare()
+		2: Castle.prepare()
+		3: Fortress.prepare_ballista()
+		4: CreatureAnimation.layout("snail")
+	if _warm_step <= 4:
+		_warm_step += 1
+	elif ready and _warm_keys.is_empty():
+		set_process(false)
 
 
 func _build_layout() -> void:
@@ -177,6 +223,7 @@ func _show_main_navigation() -> void:
 	_identity_panel.visible = true
 	_content_panel.add_theme_stylebox_override("panel", UiTheme.empty())
 	var current_stage := int(GameApp.profile.get("highest_unlocked_stage", 1))
+	_plan_warmup(current_stage)
 	var briefing := Label.new()
 	briefing.name = "StageBriefing"
 	var stage := StageCatalog.describe(GameApp.content.rules, current_stage)

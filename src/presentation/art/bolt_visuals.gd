@@ -13,6 +13,70 @@ const TIPS := [Vector2(108, 193), Vector2(98, 420), Vector2(110, 643), Vector2(1
 static var _sprites: Dictionary = {}
 static var _dimensions: Dictionary = {}
 static var _tip_offsets: Dictionary = {}
+static var _fans: Dictionary = {}
+static var _disk: ArrayMesh
+var _vertices := PackedVector2Array()
+var _indices := PackedInt32Array()
+var _uvs := PackedVector2Array()
+var _draw_indices := PackedInt32Array()
+var _draw_uvs := PackedVector2Array()
+var _white := PackedColorArray([Color.WHITE])
+var _sheet: Texture2D
+var _weapon := ""
+
+
+func sync(shots: Array, fallback: String) -> void:
+	# Positions change at 30 Hz. Reuse the canvas triangle path already used
+	# for the background, avoiding a new instancing shader on the first shot.
+	# Mixed rows keep the single-sprite path and their original paint order.
+	_sheet = null
+	var count := shots.size()
+	if count < 4:
+		return
+	var weapon := weapon_key(shots[0], fallback)
+	var row := int(ROWS[weapon])
+	var asset := sprite(weapon)
+	if weapon != _weapon:
+		_uvs.clear()
+		_indices.clear()
+		_draw_uvs.clear()
+		_weapon = weapon
+	if _uvs.size() < count * 4:
+		var sheet_size := asset.atlas.get_size()
+		var uv := Rect2(asset.region.position / sheet_size, asset.region.size / sheet_size)
+		var corners := PackedVector2Array([uv.position, Vector2(uv.end.x, uv.position.y), uv.end, Vector2(uv.position.x, uv.end.y)])
+		for first in range(_uvs.size(), count * 4, 4):
+			_uvs.append_array(corners)
+			_indices.append_array(PackedInt32Array([first, first + 1, first + 2, first, first + 2, first + 3]))
+	if _draw_uvs.size() != count * 4:
+		_draw_indices = _indices if _indices.size() == count * 6 else _indices.slice(0, count * 6)
+		_draw_uvs = _uvs if _uvs.size() == count * 4 else _uvs.slice(0, count * 4)
+	_vertices.resize(count * 4)
+	var size: Vector2 = _dimensions[row]
+	var offset: Vector2 = _tip_offsets[row] + size * 0.5
+	for i in count:
+		var shot: Dictionary = shots[i]
+		if shot.get("weapon_id", fallback) != weapon:
+			return
+		var tip := Vector2(shot.x_milli, shot.y_milli) / 1000.0
+		var axis := -Vector2(shot.vx_milli, shot.vy_milli).normalized()
+		var normal := Vector2(-axis.y, axis.x)
+		var corner := tip - axis * offset.x - normal * offset.y
+		var right := axis * size.x
+		var down := normal * size.y
+		_vertices[4 * i] = corner
+		_vertices[4 * i + 1] = corner + right
+		_vertices[4 * i + 2] = corner + right + down
+		_vertices[4 * i + 3] = corner + down
+	_sheet = asset.atlas
+
+
+func draw_volley(canvas: CanvasItem, shots: Array, fallback: String) -> void:
+	if _sheet != null:
+		RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(), _draw_indices, _vertices, _white, _draw_uvs, PackedInt32Array(), PackedFloat32Array(), _sheet.get_rid())
+	else:
+		for shot in shots:
+			draw(canvas, shot, fallback)
 
 
 static func weapon_key(projectile: Dictionary, fallback: String = "basic_bow") -> String:
@@ -47,6 +111,35 @@ static func draw_at_tip(canvas: CanvasItem, weapon: String, tip: Vector2, headin
 	Art.draw_sprite(canvas, asset, tip - tip_offset.rotated(angle) * scale, _dimensions[row] * scale, angle, Color(Color.WHITE, opacity))
 
 
+static func _fan(count: int) -> PackedVector2Array:
+	if not _fans.has(count):
+		var rays := PackedVector2Array()
+		for i in count:
+			var direction := -Vector2.RIGHT.rotated(lerpf(-1.38, 1.38, float(i) / (count - 1)))
+			rays.append(direction * (0.76 + 0.24 * cos(i * 3.7)))
+			rays.append(direction)
+		_fans[count] = rays
+	return _fans[count]
+
+
+static func _flash_disk() -> ArrayMesh:
+	if _disk == null:
+		var vertices := PackedVector3Array()
+		var indices := PackedInt32Array()
+		for i in 32:
+			var angle := i * TAU / 32.0
+			vertices.append(Vector3(cos(angle), sin(angle), 0))
+			if i >= 2:
+				indices.append_array(PackedInt32Array([0, i - 1, i]))
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = vertices
+		arrays[Mesh.ARRAY_INDEX] = indices
+		_disk = ArrayMesh.new()
+		_disk.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return _disk
+
+
 static func impact(canvas: CanvasItem, effect: Dictionary, progress: float, detail: float) -> void:
 	var center: Vector2 = effect["position"]
 	var axis: Vector2 = effect["direction"]
@@ -59,16 +152,34 @@ static func impact(canvas: CanvasItem, effect: Dictionary, progress: float, deta
 	var fade := 1.0 - progress
 	var core := maxf(0.0, 1.0 - progress * 3.0)
 	if core > 0:
-		canvas.draw_circle(center, (11.0 if critical else 7.0) * core, Color(color, core * 0.7))
+		var radius := (11.0 if critical else 7.0) * core
+		canvas.draw_mesh(_flash_disk(), null, Transform2D(0, Vector2.ONE * radius, 0, center), Color(color, core * 0.7))
 		canvas.draw_line(center - axis * 16 * core, center + axis * 7, Color(1, 0.98, 0.82, core), 3.0, true)
 	if heavy:
 		var facing := axis.angle() + PI
 		canvas.draw_arc(center, 7 + 28 * progress, facing - 1.2, facing + 1.2, 12, Color(color, fade), 2.5, true)
 	var count := maxi(3, int((9 if critical else 6) * detail))
-	for i in range(count):
-		var direction := -axis.rotated(lerpf(-1.38, 1.38, float(i) / (count - 1)))
-		var span := reach * (0.76 + 0.24 * cos(i * 3.7))
-		var front := center + direction * span * (1.0 - fade * fade) + Vector2(0, 14 * progress * progress)
-		var tint := Color("fff3bf") if armor and i % 2 == 0 else color
-		var length := (16.0 if armor else 9.0) * fade
-		canvas.draw_line(front, front + direction * length, Color(tint, fade), 1.7 if armor else 2.8, true)
+	# The axis and fan stay fixed for this impact. Rebuild only on a quality
+	# change, and keep independent line segments (no connecting strokes).
+	var rays: PackedVector2Array = effect.get("rays", PackedVector2Array())
+	if rays.size() != count * 2:
+		var basis := Transform2D(axis, Vector2(-axis.y, axis.x), Vector2.ZERO)
+		rays = basis * _fan(count)
+		effect["rays"] = rays
+	var points := PackedVector2Array()
+	points.resize(count * 2)
+	var origin := center + Vector2(0, 14 * progress * progress)
+	var length := (16.0 if armor else 9.0) * fade
+	var spread := reach * (1.0 - fade * fade)
+	for i in range(0, count * 2, 2):
+		points[i] = origin + rays[i] * spread
+		points[i + 1] = points[i] + rays[i + 1] * length
+	if armor:
+		var colors := PackedColorArray()
+		colors.resize(count)
+		var glint := Color(Color("fff3bf"), fade)
+		for i in count:
+			colors[i] = glint if i % 2 == 0 else Color(color, fade)
+		canvas.draw_multiline_colors(points, colors, 1.7, true)
+	else:
+		canvas.draw_multiline(points, Color(color, fade), 2.8, true)

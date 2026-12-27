@@ -38,6 +38,9 @@ var initialized_ok: bool = false
 var initialization_error: Dictionary = {}
 var audio: DefenderProceduralAudio
 var _battlefield_visible := false
+const GAMEPLAY_PATH := "res://scenes/gameplay.tscn"
+var _gameplay_scene: PackedScene
+var _loading_gameplay := false
 
 
 func _ready() -> void:
@@ -234,6 +237,24 @@ func text(key: String) -> String:
 
 
 
+func warm_gameplay_scene() -> bool:
+	if _gameplay_scene != null:
+		return true
+	if not _loading_gameplay:
+		_loading_gameplay = ResourceLoader.load_threaded_request(GAMEPLAY_PATH, "PackedScene") == OK
+		return not _loading_gameplay
+	if ResourceLoader.load_threaded_get_status(GAMEPLAY_PATH) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		return false
+	_finish_scene_load()
+	return true
+
+
+func _finish_scene_load() -> void:
+	if _loading_gameplay:
+		_gameplay_scene = ResourceLoader.load_threaded_get(GAMEPLAY_PATH) as PackedScene
+		_loading_gameplay = false
+
+
 func start_stage(stage_id: String, run_seed: int = 0) -> Dictionary:
 	# Keep the unlock check at the application boundary as well as in the run
 	# orchestrator. Menu buttons are not the only callers (result actions,
@@ -258,7 +279,11 @@ func start_stage(stage_id: String, run_seed: int = 0) -> Dictionary:
 	current_seed = run_seed if run_seed != 0 else int(Time.get_unix_time_from_system()) & 0x7fffffff
 	current_run_id = Crypto.new().generate_random_bytes(16).hex_encode()
 	diagnostics.record("run_start", "", "Gameplay", {"stage_id": stage_id})
-	get_tree().change_scene_to_file("res://scenes/gameplay.tscn")
+	# A fast click can beat the menu warmup. Join the same request once.
+	_finish_scene_load()
+	if _gameplay_scene == null:
+		_gameplay_scene = load(GAMEPLAY_PATH)
+	get_tree().change_scene_to_packed(_gameplay_scene)
 	return {"ok": true, "stage_id": current_stage_id, "seed": current_seed, "run_id": current_run_id}
 
 
