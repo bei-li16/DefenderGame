@@ -105,7 +105,6 @@ func _ready() -> void:
 	)
 	get_window().focus_entered.connect(func() -> void: _pointer_inside_window = true)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	Art.release_texture("menu")
 	for key in Art.FILES:
 		if key != "menu" and not key.begins_with("anim_"):
 			Art.texture(key)
