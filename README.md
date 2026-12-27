@@ -8,9 +8,8 @@
 |---|---|
 | **[Windows x64 完整游戏包（ZIP）](https://github.com/bei-li16/DefenderGame/releases/download/v1.8.3/Aegis-of-Ember-1.8.3-Windows-x64.zip)** | 推荐下载。包含游戏、操作说明和许可文件。 |
 | [独立程序 DefenderGame.exe](https://github.com/bei-li16/DefenderGame/releases/download/v1.8.3/DefenderGame.exe) | 游戏资源已内嵌，无需安装 Godot 或另行下载 PCK。ZIP 已包含此程序。 |
-| [SHA256SUMS.txt](https://github.com/bei-li16/DefenderGame/releases/download/v1.8.3/SHA256SUMS.txt) | 包含本版 EXE 和 ZIP 的 SHA-256 校验值。 |
-
-[工程设计与软件架构（v1.8.2 中文 PDF）](https://github.com/bei-li16/DefenderGame/releases/download/v1.8.2/DefenderGame-design-architecture.pdf) 介绍武器、法术、成长、存档和性能测试。校验此文档请使用 [v1.8.2 校验清单](https://github.com/bei-li16/DefenderGame/releases/download/v1.8.2/SHA256SUMS.txt)。
+| [工程设计与软件架构（v1.8.3 中文 PDF）](https://github.com/bei-li16/DefenderGame/releases/download/v1.8.3/DefenderGame-design-architecture.pdf) | 独立下载，32 页。第 13.8 节图解战术与施法提示，第 15、16 节列出性能实测和发行验证。 |
+| [SHA256SUMS.txt](https://github.com/bei-li16/DefenderGame/releases/download/v1.8.3/SHA256SUMS.txt) | 包含本版 EXE、ZIP 和 PDF 的 SHA-256 校验值。 |
 
 **首次运行**　建议先校验下载文件。将 ZIP 解压到有写入权限的新文件夹，运行 `DefenderGame.exe`。如果只下载了 EXE，也请将它放在可写目录中。
 
@@ -40,6 +39,9 @@ Get-Content -LiteralPath .\SHA256SUMS.txt | ForEach-Object {
     $expected, $file = $_ -split '\s+', 2
     if ($file -eq 'DefenderGame.exe' -and !(Test-Path -LiteralPath $file) -and (Test-Path -LiteralPath .\Windows\DefenderGame.exe)) {
         $file = 'Windows\DefenderGame.exe'
+    }
+    if ($file -eq 'DefenderGame-design-architecture.pdf' -and !(Test-Path -LiteralPath $file) -and (Test-Path -LiteralPath ..\docs\DefenderGame-design-architecture.pdf)) {
+        $file = '..\docs\DefenderGame-design-architecture.pdf'
     }
     if (Test-Path -LiteralPath $file -PathType Leaf) {
         $actual = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash
@@ -124,6 +126,6 @@ $GodotConsole = 'D:\Software\Godot-4.7.2\Godot_v4.7.2-stable_win64_console.exe'
 & .\tools\build_windows.ps1 -Configuration Release -GodotConsole $GodotConsole
 ```
 
-正式构建生成 `Builds/Windows/DefenderGame.exe`、`Builds/Aegis-of-Ember-1.8.3-Windows-x64.zip` 和 `Builds/SHA256SUMS.txt`。在 `Builds/` 目录也可运行上面的校验命令。EXE、PCK 和 ZIP 不纳入 Git。发行文件见 [GitHub Releases](https://github.com/bei-li16/DefenderGame/releases)。
+正式构建生成 `Builds/Windows/DefenderGame.exe`、`Builds/Aegis-of-Ember-1.8.3-Windows-x64.zip` 和 `Builds/SHA256SUMS.txt`。构建清单包含 EXE 和 ZIP，发布配套 PDF 时另加文档摘要。在 `Builds/` 目录也可运行上面的校验命令。EXE、PCK 和 ZIP 不纳入 Git。发行文件见 [GitHub Releases](https://github.com/bei-li16/DefenderGame/releases)。
 
 工程设计文档提供 [TeX 源文件](docs/DefenderGame-design-architecture.tex) 和 [PDF 在线预览](docs/DefenderGame-design-architecture.pdf)。项目代码与原创内容采用 [MIT 许可](release/GAME_LICENSE.txt)。
