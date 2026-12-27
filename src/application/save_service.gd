@@ -2,7 +2,7 @@ class_name DefenderSaveService
 extends RefCounted
 
 const CURRENT_SCHEMA_VERSION := 6
-const APP_VERSION := "1.8.3-windows"
+const APP_VERSION := "1.8.4-windows"
 # Fixed slot layout: each save is one portable file inside the save directory
 # (savedata/ next to the EXE), so the whole folder can be copied between machines.
 const SAVE_SLOT_COUNT := 3
@@ -32,23 +32,33 @@ func load_profile_slot(slot_id: int, default_payload: Dictionary) -> Dictionary:
 	var result := _load_envelope(slot_file_name(slot), default_payload)
 	# First launch after the save-slot feature ships: slot 1 adopts the legacy
 	# single profile so returning players keep their progress.
-	if slot == 1 and str(result.get("source", "")) == "default" and FileAccess.file_exists(_path(LEGACY_PROFILE_FILE)):
+	if slot == 1 and str(result.get("source", "")) == "default" and _has_save_pair(LEGACY_PROFILE_FILE):
 		var legacy := _load_envelope(LEGACY_PROFILE_FILE, default_payload)
 		if bool(legacy.get("ok", false)):
 			legacy["source"] = "legacy"
 			legacy["needs_save"] = true
-			return legacy
+		return legacy
 	return result
+
+
+func _has_save_pair(file_name: String) -> bool:
+	var path := _path(file_name)
+	return FileAccess.file_exists(path) or FileAccess.file_exists(path + ".bak")
 
 
 # Read-only slot listing for the save-management UI: summary fields only, so a
 # huge payload is never duplicated per row.
 func read_slot_summary(slot_id: int) -> Dictionary:
 	var slot := clampi(slot_id, 1, SAVE_SLOT_COUNT)
-	var main_path := _path(slot_file_name(slot))
-	if not FileAccess.file_exists(main_path):
+	var file_name := slot_file_name(slot)
+	if slot == 1 and not _has_save_pair(file_name):
+		file_name = LEGACY_PROFILE_FILE
+	if not _has_save_pair(file_name):
 		return {"slot_id": slot, "exists": false}
+	var main_path := _path(file_name)
 	var result := _read_and_validate(main_path)
+	if not bool(result.get("ok", false)) and FileAccess.file_exists(main_path + ".bak"):
+		result = _read_and_validate(main_path + ".bak")
 	if not bool(result.get("ok", false)):
 		return {"slot_id": slot, "exists": true, "ok": false, "error_code": str(result.get("error_code", "unknown"))}
 	var envelope: Dictionary = result["envelope"]
@@ -107,7 +117,7 @@ func _save_envelope(file_name: String, payload: Dictionary, config_version: int)
 		"schema_version": CURRENT_SCHEMA_VERSION,
 		"app_version": APP_VERSION,
 		"config_version": config_version,
-		"payload": payload.duplicate(true),
+		"payload": payload,
 		"payload_hash": _payload_hash(payload),
 		"saved_at_utc": Time.get_datetime_string_from_system(true)
 	}
@@ -155,11 +165,7 @@ func _save_envelope(file_name: String, payload: Dictionary, config_version: int)
 func _load_envelope(file_name: String, default_payload: Dictionary) -> Dictionary:
 	var main_path := _path(file_name)
 	var backup_path := main_path + ".bak"
-	if not FileAccess.file_exists(main_path):
-		if FileAccess.file_exists(backup_path):
-			var backup_only := _read_and_validate(backup_path)
-			if bool(backup_only.get("ok", false)):
-				return _migrate_loaded(backup_only["envelope"], "backup", true, default_payload)
+	if not _has_save_pair(file_name):
 		return {"ok": true, "payload": default_payload.duplicate(true), "source": "default", "needs_save": true}
 	var main_result := _read_and_validate(main_path)
 	if bool(main_result.get("ok", false)):
@@ -192,25 +198,26 @@ func _load_envelope(file_name: String, default_payload: Dictionary) -> Dictionar
 
 
 func _migrate_loaded(envelope: Dictionary, source: String, recovered: bool, default_payload: Dictionary) -> Dictionary:
-	var migration := migrate_envelope(envelope)
-	if not bool(migration.get("ok", false)):
-		return migration
-	var migrated_envelope: Dictionary = migration["envelope"]
-	var payload: Dictionary = migrated_envelope.get("payload", {}).duplicate(true)
+	# The validated envelope is private to this read. Current saves can use
+	# their parsed payload directly, without copying or hashing the ledger again.
+	var migrated := int(envelope.get("schema_version", 1)) != CURRENT_SCHEMA_VERSION
+	if migrated:
+		var migration := migrate_envelope(envelope)
+		if not bool(migration.get("ok", false)):
+			return migration
+		envelope = migration["envelope"]
+	var payload: Dictionary = envelope["payload"]
 	var defaults_added := false
 	for key in default_payload.keys():
 		if not payload.has(key):
 			payload[key] = default_payload[key].duplicate(true) if default_payload[key] is Array or default_payload[key] is Dictionary else default_payload[key]
 			defaults_added = true
-	if defaults_added:
-		migrated_envelope["payload"] = payload
-		migrated_envelope["payload_hash"] = _payload_hash(payload)
 	return {
 		"ok": true,
 		"payload": payload,
 		"source": source,
 		"recovered": recovered,
-		"migrated": bool(migration.get("migrated", false)),
+		"migrated": migrated,
 		"needs_save": defaults_added or recovered,
 		"schema_version": CURRENT_SCHEMA_VERSION
 	}
@@ -316,7 +323,8 @@ func _read_and_validate(path: String) -> Dictionary:
 	var stored_hash := str(envelope.get("payload_hash", ""))
 	if stored_hash.is_empty() and schema_version >= CURRENT_SCHEMA_VERSION:
 		return {"ok": false, "error_code": "missing_payload_hash", "field_path": path + ".payload_hash"}
-	if not stored_hash.is_empty() and stored_hash != _payload_hash(envelope["payload"]):
+	# JSON.parse already performed the numeric normalization used on write.
+	if not stored_hash.is_empty() and stored_hash != JSON.stringify(envelope["payload"], "", true).sha256_text():
 		return {"ok": false, "error_code": "hash_mismatch", "field_path": path}
 	return {"ok": true, "envelope": envelope}
 
@@ -325,8 +333,11 @@ func _write_json(path: String, data: Dictionary) -> Dictionary:
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
 		return {"ok": false, "error_code": "file_write_failed", "field_path": path}
-	file.store_string(JSON.stringify(data, "  ", true))
+	if not file.store_string(JSON.stringify(data, "", true)):
+		return {"ok": false, "error_code": "file_write_failed", "field_path": path}
 	file.flush()
+	if file.get_error() != OK:
+		return {"ok": false, "error_code": "file_write_failed", "field_path": path}
 	return {"ok": true}
 
 

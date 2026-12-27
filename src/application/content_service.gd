@@ -7,6 +7,7 @@ const StageCatalog = preload("res://src/core/rules/stage_catalog.gd")
 var rules: Dictionary = {}
 var localization: Dictionary = {}
 var validation_errors: Array[Dictionary] = []
+var _honor_text: Dictionary = {}
 
 
 func load_builtin(force_release_fallback: bool = false) -> Dictionary:
@@ -55,6 +56,7 @@ func load_builtin(force_release_fallback: bool = false) -> Dictionary:
 			"field_path": validation_errors[0]["field_path"],
 			"errors": validation_errors
 		}
+	_prepare_honor_text()
 	var result := {"ok": true, "config_version": rules["config_version"], "ruleset_version": rules["ruleset_version"]}
 	if not primary_rules_error.is_empty() or not localization_error.is_empty():
 		result["used_fallback"] = true
@@ -63,8 +65,40 @@ func load_builtin(force_release_fallback: bool = false) -> Dictionary:
 
 
 func text(key: String, locale: String = "zh_CN") -> String:
+	if _honor_text.has(key):
+		return _honor_text[key].get(locale, _honor_text[key]["zh_CN"])
 	var selected: Dictionary = localization.get(locale, localization.get("zh_CN", {}))
 	return str(selected.get(key, key))
+
+
+func _prepare_honor_text() -> void:
+	# Keep the raw translations intact for validation. Resolve the eight descriptions
+	# once, using the exact milestones and bonus units used by the simulation.
+	_honor_text.clear()
+	for honor in rules["honors"]:
+		var key := str(honor["description_key"])
+		var bonus := "+%d" % int(honor["bonus_per_level"])
+		if str(honor["bonus_type"]).ends_with("_pct"):
+			bonus += "%"
+		_honor_text[key] = {}
+		for locale in ["zh_CN", "en_US"]:
+			var values := PackedStringArray()
+			for milestone in honor["milestones"]:
+				values.append(_milestone_text(int(milestone), locale))
+			_honor_text[key][locale] = str(localization[locale][key]).format({
+				"milestones": " / ".join(values), "bonus": bonus
+			})
+
+
+static func _milestone_text(value: int, locale: String) -> String:
+	if locale == "zh_CN" and value >= 10000 and value % 10000 == 0:
+		return "%d 万" % (value / 10000)
+	if locale == "en_US" and value >= 1000000 and value % 1000000 == 0:
+		return "%dM" % (value / 1000000)
+	var digits := str(value)
+	for index in range(digits.length() - 3, 0, -3):
+		digits = digits.insert(index, ",")
+	return digits
 
 
 func find_by_id(collection_name: String, item_id: String) -> Dictionary:

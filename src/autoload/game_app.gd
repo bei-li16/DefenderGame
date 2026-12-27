@@ -2,6 +2,7 @@ extends Node
 
 const StageCatalog = preload("res://src/core/rules/stage_catalog.gd")
 const ResearchCatalog = preload("res://src/core/rules/research_catalog.gd")
+const Progression = preload("res://src/core/rules/progression.gd")
 
 const SkillCatalog = preload("res://src/core/rules/skill_catalog.gd")
 const AttackCatalog = preload("res://src/core/rules/attack_catalog.gd")
@@ -28,6 +29,7 @@ var profile: Dictionary = {}
 var settings: Dictionary = {}
 var active_save_slot: int = 1
 var _playtime_buffer: float = 0.0
+var _playtime_retry_delay: float = 0.0
 var current_stage_id: String = "stage_001"
 var current_seed: int = 1
 var current_run_id: String = ""
@@ -75,27 +77,40 @@ func _process(delta: float) -> void:
 	if not initialized_ok:
 		return
 	_playtime_buffer += delta
-	if _playtime_buffer >= 30.0:
+	_playtime_retry_delay = maxf(0.0, _playtime_retry_delay - delta)
+	if _playtime_buffer >= 30.0 and _playtime_retry_delay <= 0.0:
 		_flush_playtime()
 
 
 # Merge buffered playtime into the active slot.  No profile_changed emission:
 # the UI never needs a full rebuild for a silently ticking counter.
 func _flush_playtime() -> Dictionary:
-	var whole_seconds := int(_playtime_buffer)
-	if whole_seconds <= 0:
+	if _playtime_buffer < 1.0:
 		return {"ok": true, "skipped": true}
-	_playtime_buffer -= float(whole_seconds)
-	var updated := profile.duplicate(true)
-	var stats: Dictionary = updated.get("stats", {})
-	stats["playtime_seconds"] = int(stats.get("playtime_seconds", 0)) + whole_seconds
-	updated["stats"] = stats
-	var save_result := save_service.save_profile_slot(active_save_slot, updated, int(content.rules["config_version"]))
+	var updated := profile.duplicate()
+	var save_result := _save_with_playtime(updated)
 	if not bool(save_result.get("ok", false)):
 		_record_failure("playtime_save", save_result, "MainMenu")
-		_playtime_buffer += float(whole_seconds)
 		return save_result
 	profile = updated
+	return save_result
+
+
+# Stage settlement and its pending playtime share a single write. Only a
+# successful commit consumes the buffer, so a retry counts the seconds once.
+func _save_with_playtime(candidate: Dictionary) -> Dictionary:
+	var whole_seconds := int(_playtime_buffer)
+	if whole_seconds > 0:
+		var stats: Dictionary = candidate.get("stats", {}).duplicate()
+		stats["playtime_seconds"] = Progression.add_amount(int(stats.get("playtime_seconds", 0)), whole_seconds)
+		candidate["stats"] = stats
+	var save_result := save_service.save_profile_slot(active_save_slot, candidate, int(content.rules["config_version"]))
+	if bool(save_result.get("ok", false)):
+		_playtime_buffer -= float(whole_seconds)
+		_playtime_retry_delay = 0.0
+	elif whole_seconds > 0:
+		# Avoid hitting a full or read-only drive on every subsequent frame.
+		_playtime_retry_delay = 30.0
 	return save_result
 
 
@@ -283,7 +298,9 @@ func switch_save_slot(slot_id: int) -> Dictionary:
 	var slot := clampi(int(slot_id), 1, SaveService.SAVE_SLOT_COUNT)
 	if slot == active_save_slot:
 		return {"ok": true, "already_active": true, "profile": profile.duplicate(true)}
-	_flush_playtime()
+	var flush_result := _flush_playtime()
+	if not bool(flush_result.get("ok", false)):
+		return flush_result
 	var load_result := save_service.load_profile_slot(slot, _default_profile())
 	if not bool(load_result.get("ok", false)):
 		_record_failure("slot_load", load_result, "MainMenu")
@@ -301,6 +318,7 @@ func switch_save_slot(slot_id: int) -> Dictionary:
 		_record_failure("slot_select_save", settings_save, "MainMenu")
 		return settings_save
 	active_save_slot = slot
+	_playtime_buffer = 0.0
 	profile = new_profile
 	profile_changed.emit(profile.duplicate(true))
 	diagnostics.record("save_slot_switched", "", "MainMenu", {"slot": slot})
@@ -308,37 +326,41 @@ func switch_save_slot(slot_id: int) -> Dictionary:
 
 
 func settle_run(result: Dictionary) -> Dictionary:
-	_flush_playtime()
 	var reward_result := upgrade_service.apply_run_reward(profile, result)
 	if not bool(reward_result.get("ok", false)):
 		_record_failure("settle_reward", reward_result, "Gameplay")
 		return reward_result
 	if bool(reward_result.get("duplicate", false)):
 		return reward_result
-	var updated: Dictionary = reward_result["profile"].duplicate(true)
+	var updated: Dictionary = reward_result["profile"]
 	var honor_result := honor_service.apply_result(updated, result, content.rules)
 	if not bool(honor_result.get("ok", false)):
 		_record_failure("settle_honors", honor_result, "Gameplay")
 		return honor_result
-	updated = honor_result["profile"].duplicate(true)
-	var stage_number := int(result.get("stage_number", 1))
-	if str(result.get("status", "")) == "victory":
+	updated = honor_result["profile"]
+	var stage_number := clampi(int(result.get("stage_number", 1)), 1, StageCatalog.MAX_STAGE_NUMBER)
+	var won := str(result.get("status", "")) == "victory"
+	if won:
 		var unlocked_next := stage_number + 1 if StageCatalog.has_next(content.rules, stage_number) else stage_number
 		updated["highest_unlocked_stage"] = maxi(int(updated.get("highest_unlocked_stage", 1)), unlocked_next)
 	updated = _ensure_equipped_weapon_unlocked(updated)
-	var best_results: Dictionary = updated.get("best_results", {}).duplicate(true)
+	var best_results: Dictionary = updated.get("best_results", {})
 	var stage_id := str(result.get("stage_id", ""))
 	var previous: Dictionary = best_results.get(stage_id, {})
-	if previous.is_empty() or int(result.get("wall_percent", 0)) > int(previous.get("wall_percent", -1)):
+	# Victories also mark paid first clears. A surviving wall can round to 0%,
+	# so compare outcome before health and never replace a win with a loss.
+	var previously_won := str(previous.get("status", "")) == "victory"
+	var better_wall := int(result.get("wall_percent", 0)) > int(previous.get("wall_percent", -1))
+	if previous.is_empty() or (won and not previously_won) or (won == previously_won and better_wall):
 		best_results[stage_id] = {
 			"status": result.get("status", ""),
-			"kills": result.get("kills", 0),
-			"wall_percent": result.get("wall_percent", 0),
-			"tick": result.get("tick", 0),
+			"kills": Progression.bounded_amount(int(result.get("kills", 0))),
+			"wall_percent": clampi(int(result.get("wall_percent", 0)), 0, 100),
+			"tick": Progression.bounded_amount(int(result.get("tick", 0))),
 			"weapon_id": result.get("weapon_id", "basic_bow")
 		}
 	updated["best_results"] = best_results
-	var save_result := save_service.save_profile_slot(active_save_slot, updated, int(content.rules["config_version"]))
+	var save_result := _save_with_playtime(updated)
 	if not bool(save_result.get("ok", false)):
 		_record_failure("settle_save", save_result, "Gameplay")
 		var failure := save_result.duplicate(true)
@@ -363,10 +385,8 @@ func purchase_upgrade(upgrade_id: String) -> Dictionary:
 		var updated: Dictionary = result["profile"]
 		# Big Spender tracks lifetime coin spending; crystal research has its own counter.
 		var updated_stats: Dictionary = updated.get("stats", {}).duplicate(true)
-		if str(result.get("currency", "coins")) == "crystals":
-			updated_stats["crystals_spent"] = int(updated_stats.get("crystals_spent", 0)) + int(result.get("price", 0))
-		else:
-			updated_stats["coins_spent"] = int(updated_stats.get("coins_spent", 0)) + int(result.get("price", 0))
+		var spent_key := "crystals_spent" if str(result.get("currency", "coins")) == "crystals" else "coins_spent"
+		updated_stats[spent_key] = Progression.add_amount(int(updated_stats.get(spent_key, 0)), int(result.get("price", 0)))
 		updated["stats"] = updated_stats
 		var upgrade := content.find_by_id("upgrades", upgrade_id)
 		var skill_id := str(upgrade.get("skill_ref", ""))
@@ -464,15 +484,23 @@ func update_setting(key: String, value: Variant) -> Dictionary:
 
 
 func update_profile_field(key: String, value: Variant) -> Dictionary:
-	# Save-first transaction, mirroring update_setting: the in-memory profile
-	# only moves forward when persistence succeeded.
-	var previous := profile.duplicate(true)
-	var updated := profile.duplicate(true)
-	updated[key] = value
+	if key in ["coins", "crystals", "xp"]:
+		value = Progression.bounded_amount(int(value))
+	return _save_profile_fields({key: value})
+
+
+func update_balances(coins: int, crystals: int) -> Dictionary:
+	# An admin adjustment is one transaction and isn't earned/spent income.
+	return _save_profile_fields({"coins": Progression.bounded_amount(coins), "crystals": Progression.bounded_amount(crystals)})
+
+
+func _save_profile_fields(changes: Dictionary) -> Dictionary:
+	# Only replace top-level fields. The complete reward ledger stays read-only.
+	var updated := profile.duplicate()
+	updated.merge(changes, true)
 	var save_result := save_service.save_profile_slot(active_save_slot, updated, int(content.rules["config_version"]))
 	if not bool(save_result.get("ok", false)):
 		_record_failure("profile_field_save", save_result, "MainMenu")
-		profile = previous
 		return save_result
 	profile = updated
 	profile_changed.emit(profile.duplicate(true))
@@ -558,6 +586,8 @@ func _normalize_profile(source: Dictionary) -> Dictionary:
 	for key in defaults.keys():
 		if not normalized.has(key):
 			normalized[key] = defaults[key].duplicate(true) if defaults[key] is Array or defaults[key] is Dictionary else defaults[key]
+	for key in ["coins", "crystals", "xp"]:
+		normalized[key] = Progression.bounded_amount(int(normalized[key]))
 	var upgrades: Dictionary = normalized.get("upgrades", {}).duplicate(true)
 	for definition in content.rules.get("upgrades", []):
 		if definition is Dictionary:
@@ -580,6 +610,10 @@ func _normalize_profile(source: Dictionary) -> Dictionary:
 	for stat_key in defaults["stats"].keys():
 		if not stats.has(stat_key):
 			stats[stat_key] = defaults["stats"][stat_key].duplicate(true) if defaults["stats"][stat_key] is Array or defaults["stats"][stat_key] is Dictionary else defaults["stats"][stat_key]
+		elif defaults["stats"][stat_key] is int:
+			stats[stat_key] = Progression.bounded_amount(int(stats[stat_key]))
+	if stats.has("playtime_seconds"):
+		stats["playtime_seconds"] = Progression.bounded_amount(int(stats["playtime_seconds"]))
 	normalized["stats"] = stats
 	return normalized
 

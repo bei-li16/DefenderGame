@@ -11,6 +11,9 @@ const Art = preload("res://src/presentation/art/game_art.gd")
 const Meter = preload("res://src/presentation/gameplay/hud_meter.gd")
 const SpellIcons = preload("res://src/presentation/art/spell_icons.gd")
 
+const EMPTY_DATA := {}
+const EMPTY_ITEMS := []
+
 signal pause_requested
 signal skill_selected(skill_id)
 
@@ -258,74 +261,118 @@ func update_snapshot(snapshot: Dictionary) -> void:
 		_cast_text = GameApp.text(cast_key)
 		_fit_cast_hint()
 		_cast_hint.add_theme_color_override("font_color", Color("ffe09a") if selected else Color("bfdceb"))
-	_update_skill_buttons(snapshot)
+	var rate := maxi(1, int(GameApp.content.rules.get("simulation_tick_rate", 30)))
+	_update_skill_buttons(snapshot, rate)
 	_update_boss_bar(snapshot)
-	var rate := int(GameApp.content.rules.get("simulation_tick_rate", 30))
-	var defenses: Dictionary = snapshot.get("defenses", {})
-	# Only retain scalar display values. Never keep an entire run snapshot
-	# alive or use the same mutable object as the next comparison.
-	var labels := {
-		"wall": snapshot.get("wall_hp"), "wall_max": snapshot.get("wall_max_hp"),
-		"mana": snapshot.get("mana"), "max_mana": snapshot.get("max_mana"),
-		"stage": snapshot.get("stage_number"), "wave": snapshot.get("wave"),
-		"waves": snapshot.get("wave_total"), "kills": snapshot.get("kills"),
-		"spawned": snapshot.get("spawned"), "total": snapshot.get("spawn_total"),
-		"duration": snapshot.get("spawn_duration_ticks"), "coins": snapshot.get("coins_earned"),
-		"seconds": int(snapshot.get("tick", 0)) / rate, "enemies": snapshot.get("enemies", []).size(),
-		"weapon": snapshot.get("weapon_id"), "name": snapshot.get("weapon_name_key"),
-		"moat": defenses.get("lava_moat_level"), "tower": defenses.get("magic_tower_level")
-	}
-	if labels == _last_labels:
-		return
-	_last_labels = labels
-	_wall_bar.max_value = maxi(1, int(snapshot.get("wall_max_hp", 1)))
-	_wall_bar.value = int(snapshot.get("wall_hp", 0))
-	_wall_bar.tooltip_text = "%s %d / %d" % [GameApp.text("hud.wall"), _wall_bar.value, _wall_bar.max_value]
-	_wall_value_label.text = "%s / %s" % [ResearchText.compact(int(_wall_bar.value)), ResearchText.compact(int(_wall_bar.max_value))]
-	_mana_bar.max_value = maxi(1, int(snapshot.get("max_mana", 1)))
-	_mana_bar.value = int(snapshot.get("mana", 0))
-	_mana_bar.tooltip_text = "%s %d / %d" % [GameApp.text("hud.mana"), _mana_bar.value, _mana_bar.max_value]
-	_mana_value_label.text = "%s / %s" % [ResearchText.compact(int(_mana_bar.value)), ResearchText.compact(int(_mana_bar.max_value))]
-	_stage_label.text = "%s  %02d" % [GameApp.text("common.stage"), int(snapshot.get("stage_number", 0))]
-	_enemy_label.text = GameApp.text("hud.wave_progress") % [int(snapshot.get("wave", 0)), int(snapshot.get("wave_total", 0))]
-	_enemy_label.text += "   |   %s  %d / %d" % [GameApp.text("hud.wave"), int(snapshot.get("kills", 0)), int(snapshot.get("spawn_total", 0))]
-	_progress_bar.max_value = maxi(1, int(snapshot.get("spawn_total", 1)))
-	_progress_bar.value = int(snapshot.get("spawned", 0))
-	_progress_bar.tooltip_text = "%s %d / %d" % [GameApp.text("hud.wave"), int(snapshot.get("spawned", 0)), int(snapshot.get("spawn_total", 0))]
-	var tick_rate := float(GameApp.content.rules.get("simulation_tick_rate", 30))
-	_progress_bar.tooltip_text += "\n" + GameApp.text("hud.spawn_window") % [float(snapshot.get("spawn_duration_ticks", 0)) / tick_rate, float(labels.seconds)]
-	_coin_label.text = ResearchText.compact(int(snapshot.get("coins_earned", 0)))
-	var elapsed := int(float(snapshot.get("tick", 0)) / tick_rate)
-	_tactical_label.text = GameApp.text("hud.tactical") % [snapshot.get("enemies", []).size(), elapsed / 60, elapsed % 60]
-	var low_wall := float(_wall_bar.value) / maxf(1, _wall_bar.max_value) <= 0.25
-	_wall_value_label.add_theme_color_override("font_color", Color("ffb1a1") if low_wall else Color.WHITE)
-	_weapon_label.text = GameApp.text(str(snapshot.get("weapon_name_key", "weapon.basic_bow")))
-	_weapon_icon.texture = Art.texture(str(snapshot.get("weapon_id", "basic_bow")))
-	_moat_label.text = str(defenses.get("lava_moat_level", 0))
-	_defense_label.text = str(defenses.get("magic_tower_level", 0))
-	_defense_label.tooltip_text = "%s %d / %s %d" % [GameApp.text("hud.lava_moat"), int(defenses.get("lava_moat_level", 0)), GameApp.text("hud.magic_tower"), int(defenses.get("magic_tower_level", 0))]
+	_update_vitals(snapshot)
+	_update_progress(snapshot, rate)
+	_update_loadout(snapshot)
 
 
-func _update_skill_buttons(snapshot: Dictionary) -> void:
+# Cache only independent display values. Snapshots may be updated in place.
+# A mana tick must not rebuild the weapon, progress text or wall tooltip.
+func _update_vitals(snapshot: Dictionary) -> void:
+	# Endless research can exceed 32-bit Vector2i components.
+	var wall := int(snapshot.get("wall_hp", 0))
+	var wall_max := maxi(1, int(snapshot.get("wall_max_hp", 1)))
+	if _last_labels.get("wall") != wall or _last_labels.get("wall_max") != wall_max:
+		_last_labels["wall"] = wall
+		_last_labels["wall_max"] = wall_max
+		_wall_bar.max_value = wall_max
+		_wall_bar.value = wall
+		_wall_bar.tooltip_text = "%s %d / %d" % [GameApp.text("hud.wall"), _wall_bar.value, _wall_bar.max_value]
+		_wall_value_label.text = "%s / %s" % [ResearchText.compact(int(_wall_bar.value)), ResearchText.compact(int(_wall_bar.max_value))]
+		var low_wall := _wall_bar.value / _wall_bar.max_value <= 0.25
+		if _last_labels.get("low_wall") != low_wall:
+			_last_labels["low_wall"] = low_wall
+			_wall_value_label.add_theme_color_override("font_color", Color("ffb1a1") if low_wall else Color.WHITE)
+	var mana := int(snapshot.get("mana", 0))
+	var mana_max := maxi(1, int(snapshot.get("max_mana", 1)))
+	if _last_labels.get("mana") != mana or _last_labels.get("mana_max") != mana_max:
+		_last_labels["mana"] = mana
+		_last_labels["mana_max"] = mana_max
+		_mana_bar.max_value = mana_max
+		_mana_bar.value = mana
+		_mana_bar.tooltip_text = "%s %d / %d" % [GameApp.text("hud.mana"), _mana_bar.value, _mana_bar.max_value]
+		_mana_value_label.text = "%s / %s" % [ResearchText.compact(int(_mana_bar.value)), ResearchText.compact(int(_mana_bar.max_value))]
+
+
+func _update_progress(snapshot: Dictionary, rate: int) -> void:
+	var stage := int(snapshot.get("stage_number", 0))
+	if _last_labels.get("stage") != stage:
+		_last_labels["stage"] = stage
+		_stage_label.text = "%s  %02d" % [GameApp.text("common.stage"), stage]
+	var total := int(snapshot.get("spawn_total", 0))
+	var wave := Vector4i(int(snapshot.get("wave", 0)), int(snapshot.get("wave_total", 0)), int(snapshot.get("kills", 0)), total)
+	if _last_labels.get("wave") != wave:
+		_last_labels["wave"] = wave
+		var wave_text := GameApp.text("hud.wave_progress") % [wave.x, wave.y]
+		_enemy_label.text = wave_text + "   |   %s  %d / %d" % [GameApp.text("hud.wave"), wave.z, total]
+	var elapsed := int(snapshot.get("tick", 0)) / rate
+	var spawned := int(snapshot.get("spawned", 0))
+	var duration := int(snapshot.get("spawn_duration_ticks", 0))
+	var progress := Vector4i(spawned, total, duration, elapsed)
+	if _last_labels.get("progress") != progress:
+		_last_labels["progress"] = progress
+		_progress_bar.max_value = maxi(1, total)
+		_progress_bar.value = spawned
+		var tooltip := "%s %d / %d" % [GameApp.text("hud.wave"), spawned, total]
+		_progress_bar.tooltip_text = tooltip + "\n" + GameApp.text("hud.spawn_window") % [float(duration) / rate, float(elapsed)]
+	var coins := int(snapshot.get("coins_earned", 0))
+	if _last_labels.get("coins") != coins:
+		_last_labels["coins"] = coins
+		_coin_label.text = ResearchText.compact(coins)
+	var enemies := int(snapshot.get("enemies", EMPTY_ITEMS).size())
+	var tactical := Vector2i(enemies, elapsed)
+	if _last_labels.get("tactical") != tactical:
+		_last_labels["tactical"] = tactical
+		_tactical_label.text = GameApp.text("hud.tactical") % [enemies, elapsed / 60, elapsed % 60]
+
+
+func _update_loadout(snapshot: Dictionary) -> void:
+	var weapon_name := str(snapshot.get("weapon_name_key", "weapon.basic_bow"))
+	if _last_labels.get("weapon_name") != weapon_name:
+		_last_labels["weapon_name"] = weapon_name
+		_weapon_label.text = GameApp.text(weapon_name)
+	var weapon := str(snapshot.get("weapon_id", "basic_bow"))
+	if _last_labels.get("weapon") != weapon:
+		_last_labels["weapon"] = weapon
+		_weapon_icon.texture = Art.texture(weapon)
+	var defenses: Dictionary = snapshot.get("defenses", EMPTY_DATA)
+	var moat := int(defenses.get("lava_moat_level", 0))
+	var tower := int(defenses.get("magic_tower_level", 0))
+	if _last_labels.get("moat") != moat or _last_labels.get("tower") != tower:
+		_last_labels["moat"] = moat
+		_last_labels["tower"] = tower
+		_moat_label.text = str(moat)
+		_defense_label.text = str(tower)
+		_defense_label.tooltip_text = "%s %d / %s %d" % [GameApp.text("hud.lava_moat"), moat, GameApp.text("hud.magic_tower"), tower]
+
+
+func _update_skill_buttons(snapshot: Dictionary, rate: int) -> void:
 	var selected := str(snapshot.get("selected_skill", ""))
-	var cooldowns: Dictionary = snapshot.get("skill_cooldowns", {})
+	var cooldowns: Dictionary = snapshot.get("skill_cooldowns", EMPTY_DATA)
+	var definitions: Dictionary = snapshot.get("skill_definitions", EMPTY_DATA)
 	var mana := int(snapshot.get("mana", 0))
 	for skill_id in skill_buttons:
 		var button: SkillButton = skill_buttons[skill_id]
 		var cooldown := int(cooldowns.get(skill_id, 0))
-		var definition: Dictionary = snapshot.get("skill_definitions", {}).get(skill_id, {})
+		var definition: Dictionary = definitions.get(skill_id, EMPTY_DATA)
 		if definition.is_empty():
 			definition = _skill_definition(skill_id)
 		var max_cooldown := maxi(1, int(definition.get("cooldown_ticks", 1)))
-		var mana_cost := int(definition.get("mana_cost", 0))
-		button.tier = int(definition.get("tier", 1))
-		button.mana_cost = mana_cost
-		button.cooldown_seconds = ceili(float(cooldown) / float(GameApp.content.rules.get("simulation_tick_rate", 30)))
+		var seconds := ceili(float(cooldown) / rate)
+		if seconds != button.cooldown_seconds:
+			button.cooldown_seconds = seconds
+			button.queue_redraw()
 		if _skill_descriptions.get(skill_id) != definition:
-			button.tooltip_text = GameApp.text(str(definition.get("name_key", ""))) + "\n" + SkillText.summary(definition, GameApp.text, int(GameApp.content.rules.get("simulation_tick_rate", 30)))
+			button.tier = int(definition.get("tier", 1))
+			button.mana_cost = int(definition.get("mana_cost", 0))
+			button.low_mana_text = GameApp.text("feedback.no_mana")
+			button.tooltip_text = GameApp.text(str(definition.get("name_key", ""))) + "\n" + SkillText.summary(definition, GameApp.text, rate)
 			_skill_descriptions[skill_id] = definition.duplicate(true)
 			button.queue_redraw()
-		button.set_state(float(cooldown) / float(max_cooldown), mana >= mana_cost, selected == skill_id)
+		button.set_state(float(cooldown) / float(max_cooldown), mana >= button.mana_cost, selected == skill_id)
 
 
 func _skill_definition(skill_id: String) -> Dictionary:
@@ -336,9 +383,9 @@ func _skill_definition(skill_id: String) -> Dictionary:
 
 
 func _update_boss_bar(snapshot: Dictionary) -> void:
-	var boss: Dictionary = {}
-	for enemy in snapshot.get("enemies", []):
-		if enemy.get("tags", []).has("boss"):
+	var boss: Dictionary = EMPTY_DATA
+	for enemy in snapshot.get("enemies", EMPTY_ITEMS):
+		if enemy.get("tags", EMPTY_ITEMS).has("boss"):
 			boss = enemy
 			break
 	_boss_panel.visible = not boss.is_empty()

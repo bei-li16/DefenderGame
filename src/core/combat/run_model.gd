@@ -15,6 +15,11 @@ const STATUS_RUNNING := "running"
 const STATUS_VICTORY := "victory"
 const STATUS_DEFEAT := "defeat"
 const DEFAULT_AIM := Vector2i(1200000, 540000)
+const NO_RESISTANCES := {}
+const RESISTANCE_TYPES := {
+	"fire": "fire", "burn": "fire", "lava_moat": "fire",
+	"ice": "ice", "lightning": "lightning", "poison": "poison"
+}
 const EVENT_ORDER := {
 	"spawn": 10,
 	"boss_warning": 11,
@@ -79,6 +84,11 @@ var _combat_rng: DefenderDeterministicRng
 var _spell_rng: DefenderDeterministicRng
 var _event_sequence: int = 0
 var _boss_rewarded: bool = false
+var _wall_armor: int = 0
+var _mana_regen_bonus: int = 0
+var _kill_coin_bonus: int = 0
+var _xp_bounty: int = 0
+var _kill_xp_by_base: Dictionary = {}
 var bosses_slain: int = 0
 
 
@@ -139,6 +149,11 @@ func setup(game_config: Dictionary, stage_id: String, run_seed: int, player_prof
 		"magic_tower": ResearchCatalog.level(config, profile_snapshot, "magic_tower")
 	}
 	defense_cooldowns = {"lava_moat": 0, "magic_tower": 0}
+	_wall_armor = _upgrade_level("wall_armor") * _upgrade_effect_per_level("wall_armor")
+	_mana_regen_bonus = _reward_bonus("mana_regen")
+	_kill_coin_bonus = _reward_bonus("coin_bounty") + _honor_level("big_spender")
+	_xp_bounty = _reward_bonus("xp_bounty")
+	_kill_xp_by_base.clear()
 	spawn_queue.clear()
 	spawn_cursor = 0
 	next_entity_id = 1
@@ -177,12 +192,27 @@ func step(commands: Array) -> Array[Dictionary]:
 func snapshot() -> Dictionary:
 	# The native array copy also isolates nested tags, resistances and
 	# hit_entity_ids. A later piercing hit must not change an earlier frame.
-	return _snapshot_with_projectiles(projectiles.duplicate(true))
+	return _snapshot_with_entities(enemies.duplicate(true), projectiles.duplicate(true))
 
 
 func presentation_snapshot() -> Dictionary:
-	# Damage, status payloads and hit histories stay in the simulation.
-	# Debuggers and tests can request the complete state through snapshot().
+	# Include the fields read by the HUD, creature animations and effects.
+	# Do not share mutable tags with the simulation. Damage, resistances,
+	# timers for periodic damage and hit histories stay in snapshot().
+	var creatures: Array[Dictionary] = []
+	for e in enemies:
+		creatures.append({
+			"entity_id": e.entity_id, "enemy_id": e.enemy_id, "name_key": e.name_key,
+			"x_milli": e.x_milli, "y_milli": e.y_milli,
+			"hp": e.hp, "max_hp": e.max_hp, "tags": e.tags.duplicate(),
+			"collision_radius_milli": e.collision_radius_milli,
+			"attack_x_milli": e.attack_x_milli, "attack_interval_ticks": e.attack_interval_ticks,
+			"attack_cooldown": e.attack_cooldown, "special": e.special,
+			"special_interval_ticks": e.special_interval_ticks, "special_counter": e.special_counter,
+			"freeze_ticks": e.get("freeze_ticks", 0), "stun_ticks": e.stun_ticks,
+			"slow_ticks": e.slow_ticks, "slow_permille": e.slow_permille,
+			"burn_ticks": e.burn_ticks, "poison_ticks": e.poison_ticks
+		})
 	var bolts: Array[Dictionary] = []
 	for p in projectiles:
 		bolts.append({
@@ -190,10 +220,10 @@ func presentation_snapshot() -> Dictionary:
 			"x_milli": p.x_milli, "y_milli": p.y_milli,
 			"vx_milli": p.vx_milli, "vy_milli": p.vy_milli
 		})
-	return _snapshot_with_projectiles(bolts)
+	return _snapshot_with_entities(creatures, bolts)
 
 
-func _snapshot_with_projectiles(bolts: Array[Dictionary]) -> Dictionary:
+func _snapshot_with_entities(creatures: Array[Dictionary], bolts: Array[Dictionary]) -> Dictionary:
 	return {
 		"tick": tick,
 		"status": status,
@@ -230,7 +260,7 @@ func _snapshot_with_projectiles(bolts: Array[Dictionary]) -> Dictionary:
 			"lava_moat_level": _upgrade_level("lava_moat"),
 			"magic_tower_level": _upgrade_level("magic_tower")
 		},
-		"enemies": enemies.duplicate(true),
+		"enemies": creatures,
 		"projectiles": bolts
 	}
 
@@ -377,7 +407,9 @@ func _update_enemies(events: Array[Dictionary]) -> void:
 			break
 		if int(enemy["hp"]) <= 0:
 			continue
-		enemy["freeze_ticks"] = maxi(0, int(enemy.get("freeze_ticks", 0)) - 1)
+		var frozen := int(enemy.get("freeze_ticks", -1))
+		if frozen != 0:
+			enemy["freeze_ticks"] = maxi(0, frozen - 1)
 		if int(enemy.get("poison_ticks", 0)) > 0:
 			enemy["poison_ticks"] = int(enemy["poison_ticks"]) - 1
 			enemy["poison_counter"] = int(enemy["poison_counter"]) - 1
@@ -395,17 +427,22 @@ func _update_enemies(events: Array[Dictionary]) -> void:
 		if int(enemy["stun_ticks"]) > 0:
 			enemy["stun_ticks"] = int(enemy["stun_ticks"]) - 1
 			continue
-		if int(enemy["slow_ticks"]) > 0:
-			enemy["slow_ticks"] = int(enemy["slow_ticks"]) - 1
-		else:
+		var slow_ticks := int(enemy["slow_ticks"])
+		var slow_permille := int(enemy["slow_permille"])
+		if slow_ticks > 0:
+			enemy["slow_ticks"] = slow_ticks - 1
+		elif slow_permille != 1000:
+			slow_permille = 1000
 			enemy["slow_permille"] = 1000
-		if str(enemy.get("movement_style", "ground")) == "flying":
+		if enemy.get("movement_style", "ground") == "flying":
 			var amplitude := int(enemy.get("patrol_amplitude_milli", 0))
 			var period := maxi(1, int(enemy.get("patrol_period_ticks", 1)))
 			enemy["y_milli"] = int(enemy.get("base_y_milli", enemy["y_milli"])) + int(round(sin(float(tick) * TAU / float(period)) * float(amplitude)))
-		if int(enemy["x_milli"]) > int(enemy["attack_x_milli"]):
-			var movement := int(enemy["speed_milli_per_tick"]) * int(enemy["slow_permille"]) / 1000
-			enemy["x_milli"] = maxi(int(enemy["attack_x_milli"]), int(enemy["x_milli"]) - movement)
+		var x := int(enemy["x_milli"])
+		var attack_x := int(enemy["attack_x_milli"])
+		if x > attack_x:
+			var movement := int(enemy["speed_milli_per_tick"]) * slow_permille / 1000
+			enemy["x_milli"] = maxi(attack_x, x - movement)
 		else:
 			if int(enemy["attack_cooldown"]) > 0:
 				enemy["attack_cooldown"] = int(enemy["attack_cooldown"]) - 1
@@ -414,7 +451,7 @@ func _update_enemies(events: Array[Dictionary]) -> void:
 				_damage_wall(int(enemy["attack_damage"]), "enemy", enemy["entity_id"], events)
 				if wall_hp <= 0:
 					break
-		if enemy["tags"].has("boss") and int(enemy.get("special_interval_ticks", 0)) > 0:
+		if int(enemy.get("special_interval_ticks", 0)) > 0 and enemy["tags"].has("boss"):
 			enemy["special_counter"] = int(enemy["special_counter"]) + 1
 			if int(enemy["special_counter"]) >= int(enemy["special_interval_ticks"]):
 				enemy["special_counter"] = 0
@@ -443,8 +480,13 @@ func _resolve_deaths(events: Array[Dictionary]) -> void:
 		if int(enemy["hp"]) > 0:
 			continue
 		kills += 1
-		var coins := int(enemy.get("reward_coins", 0)) + _reward_bonus("coin_bounty") + _honor_level("big_spender")
-		var xp := AttackCatalog.reward_xp(config, profile_snapshot, int(enemy.get("reward_xp", 0)) + _reward_bonus("xp_bounty"))
+		var coins := int(enemy.get("reward_coins", 0)) + _kill_coin_bonus
+		# Enemies in a wave share a handful of base rewards. Cache the
+		# catalog's exact integer result, not a rounded multiplier.
+		var base_xp := int(enemy.get("reward_xp", 0)) + _xp_bounty
+		if not _kill_xp_by_base.has(base_xp):
+			_kill_xp_by_base[base_xp] = AttackCatalog.reward_xp(config, profile_snapshot, base_xp)
+		var xp := int(_kill_xp_by_base[base_xp])
 		coins_earned += coins
 		xp_earned += xp
 		_emit(events, "death", {"entity_id": enemy["entity_id"], "enemy_id": enemy["enemy_id"], "boss": enemy["tags"].has("boss")})
@@ -492,8 +534,8 @@ func _resolve_run_end(events: Array[Dictionary]) -> void:
 func _apply_enemy_damage(enemy: Dictionary, raw_damage: int, source: String, events: Array[Dictionary]) -> void:
 	if int(enemy["hp"]) <= 0:
 		return
-	var resistance_type := "fire" if source in ["fire", "burn", "lava_moat"] else (source if source in ["ice", "lightning", "poison"] else "")
-	var resistance := int(enemy.get("resistances", {}).get(resistance_type, 0)) if not resistance_type.is_empty() else 0
+	var resistance_type: String = RESISTANCE_TYPES.get(source, "")
+	var resistance := int(enemy.get("resistances", NO_RESISTANCES).get(resistance_type, 0)) if not resistance_type.is_empty() else 0
 	resistance = clampi(resistance, 0, 1000)
 	var elemental_damage := maxi(1, raw_damage * (1000 - resistance) / 1000)
 	var damage := maxi(1, elemental_damage - int(enemy.get("armor", 0)))
@@ -509,7 +551,7 @@ func _regenerate_mana(events: Array[Dictionary]) -> void:
 	var player: Dictionary = config.get("player", {})
 	var interval := maxi(1, int(player.get("mana_regen_interval_ticks", 15)))
 	if tick % interval == 0 and mana < max_mana:
-		mana = clampi(mana + int(player.get("mana_regen_amount", 1)) + _reward_bonus("mana_regen"), 0, max_mana)
+		mana = clampi(mana + int(player.get("mana_regen_amount", 1)) + _mana_regen_bonus, 0, max_mana)
 		_emit(events, "status", {"status": "mana_regen", "mana": mana})
 
 
@@ -579,8 +621,7 @@ func _skill_definitions() -> Dictionary:
 func _damage_wall(raw_damage: int, source: String, entity_id: int, events: Array[Dictionary]) -> void:
 	if wall_hp <= 0:
 		return
-	var armor := _upgrade_level("wall_armor") * _upgrade_effect_per_level("wall_armor")
-	var actual_damage := maxi(0, raw_damage - armor)
+	var actual_damage := maxi(0, raw_damage - _wall_armor)
 	wall_hp = maxi(0, wall_hp - actual_damage)
 	_emit(events, "wall_damage", {"entity_id": entity_id, "amount": actual_damage, "raw_amount": raw_damage, "source": source, "wall_hp": wall_hp})
 
@@ -591,8 +632,9 @@ func _resisted_ticks(enemy: Dictionary, base_ticks: int) -> int:
 	return maxi(1, base_ticks * (1000 - resistance) / 1000) if base_ticks > 0 else 0
 
 
-func _emit(events: Array[Dictionary], event_type: String, values: Dictionary) -> void:
-	var event := values.duplicate(true)
+# Takes ownership of a fresh payload. Callers must not pass live state or
+# nested containers that can change after this event (e.g. spell impacts).
+func _emit(events: Array[Dictionary], event_type: String, event: Dictionary) -> void:
 	event["type"] = event_type
 	event["tick"] = tick
 	event["sequence"] = _event_sequence
@@ -601,9 +643,11 @@ func _emit(events: Array[Dictionary], event_type: String, values: Dictionary) ->
 
 
 func _sort_events(events: Array[Dictionary]) -> void:
+	if events.size() < 2:
+		return
 	events.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		var a_order := int(EVENT_ORDER.get(str(a["type"]), 999))
-		var b_order := int(EVENT_ORDER.get(str(b["type"]), 999))
+		var a_order := int(EVENT_ORDER.get(a["type"], 999))
+		var b_order := int(EVENT_ORDER.get(b["type"], 999))
 		if a_order == b_order:
 			return int(a["sequence"]) < int(b["sequence"])
 		return a_order < b_order

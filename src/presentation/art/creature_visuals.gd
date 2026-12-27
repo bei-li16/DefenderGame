@@ -5,35 +5,59 @@ const Art = preload("res://src/presentation/art/game_art.gd")
 const Motion = preload("res://src/presentation/art/creature_animation.gd")
 const Effects = preload("res://src/presentation/art/creature_effects.gd")
 const CORPSE_LIMIT := 48
+const EMPTY_TAGS := []
 var actors: Dictionary = {}
 var retired: Array[Dictionary] = []
+var _bosses: Array[Dictionary] = []
+var _generation := 0
+
+
+func has_boss() -> bool:
+	return not _bosses.is_empty()
 
 
 func sync(enemies: Array) -> void:
-	var present := {}
+	_generation += 1
+	_bosses.clear()
 	for enemy in enemies:
 		var id := int(enemy["entity_id"])
-		present[id] = true
 		var target := Vector2(float(enemy["x_milli"]), float(enemy["y_milli"])) / 1000.0
 		if not actors.has(id):
 			actors[id] = {"clock": float(id % 17) * 0.19, "attack": 0.0, "special": 0.0, "hurt": 0.0, "flash": 0.0, "age": 0.0, "position": target}
-		actors[id]["from"] = actors[id]["position"]
-		actors[id]["target"] = target
-		actors[id]["blend"] = 0.0
-		# Keep local, writable animation data independent of the snapshot.
-		# Do not copy all combat attributes and resistance tables per actor.
-		actors[id]["enemy"] = {
-			"entity_id": id, "enemy_id": enemy.get("enemy_id", ""), "tags": enemy.get("tags", []).duplicate(),
-			"x_milli": enemy.x_milli, "y_milli": enemy.y_milli, "attack_x_milli": enemy.get("attack_x_milli", 350000),
-			"attack_interval_ticks": enemy.get("attack_interval_ticks", 25), "attack_cooldown": enemy.get("attack_cooldown", 25),
-			"special": enemy.get("special", ""), "special_interval_ticks": enemy.get("special_interval_ticks", 0),
-			"special_counter": enemy.get("special_counter", 0), "freeze_ticks": enemy.get("freeze_ticks", 0),
-			"stun_ticks": enemy.get("stun_ticks", 0), "slow_ticks": enemy.get("slow_ticks", 0),
-			"slow_permille": enemy.get("slow_permille", 1000)
-		}
-	for id in actors.keys():
-		if not present.has(id):
-			actors.erase(id)
+			actors[id]["enemy"] = {"entity_id": id}
+		var actor: Dictionary = actors[id]
+		actor["generation"] = _generation
+		actor["from"] = actor["position"]
+		actor["target"] = target
+		actor["blend"] = 0.0
+		# Keep animation state writable and separate from the core. Reuse it
+		# across snapshots, including tags unless the source content changed.
+		var local: Dictionary = actor["enemy"]
+		var tags: Array = enemy.get("tags", EMPTY_TAGS)
+		if local.get("enemy_id") != enemy.get("enemy_id", "") or local.get("tags") != tags:
+			local["enemy_id"] = enemy.get("enemy_id", "")
+			local["tags"] = tags.duplicate()
+			actor["definition"] = Art.creature(enemy)
+			actor["boss"] = tags.has("boss")
+		if actor["boss"]:
+			_bosses.append(actor)
+		local["x_milli"] = enemy.x_milli
+		local["y_milli"] = enemy.y_milli
+		local["attack_x_milli"] = enemy.get("attack_x_milli", 350000)
+		local["attack_interval_ticks"] = enemy.get("attack_interval_ticks", 25)
+		local["attack_cooldown"] = enemy.get("attack_cooldown", 25)
+		local["special"] = enemy.get("special", "")
+		local["special_interval_ticks"] = enemy.get("special_interval_ticks", 0)
+		local["special_counter"] = enemy.get("special_counter", 0)
+		local["freeze_ticks"] = enemy.get("freeze_ticks", 0)
+		local["stun_ticks"] = enemy.get("stun_ticks", 0)
+		local["slow_ticks"] = enemy.get("slow_ticks", 0)
+		local["slow_permille"] = enemy.get("slow_permille", 1000)
+	# IDs are unique in a snapshot. Only copy the key set after removals.
+	if actors.size() != enemies.size():
+		for id in actors.keys():
+			if actors[id]["generation"] != _generation:
+				actors.erase(id)
 
 
 func event(value: Dictionary) -> void:
@@ -67,18 +91,23 @@ func advance(delta: float) -> void:
 	for id in actors:
 		var actor: Dictionary = actors[id]
 		var enemy: Dictionary = actor["enemy"]
-		actor["blend"] = minf(1.0, float(actor["blend"]) + delta * 30.0)
-		actor["position"] = (actor["from"] as Vector2).lerp(actor["target"], float(actor["blend"]))
+		if actor["blend"] < 1.0:
+			actor["blend"] = minf(1.0, float(actor["blend"]) + delta * 30.0)
+			actor["position"] = (actor["from"] as Vector2).lerp(actor["target"], float(actor["blend"]))
 		actor["age"] = float(actor["age"]) + delta
-		actor["flash"] = maxf(0.0, float(actor["flash"]) - delta)
+		if actor["flash"] > 0.0:
+			actor["flash"] = maxf(0.0, float(actor["flash"]) - delta)
 		if int(enemy.get("freeze_ticks", 0)) > 0 or int(enemy.get("stun_ticks", 0)) > 0:
 			continue
 		var speed := float(enemy.get("slow_permille", 1000)) / 1000.0 if int(enemy.get("slow_ticks", 0)) > 0 else 1.0
 		actor["clock"] = float(actor["clock"]) + delta * speed
 		# Slow affects gait only. Recovery follows the real attack interval.
-		actor.attack = maxf(0.0, actor.attack - delta)
-		actor.special = maxf(0.0, actor.special - delta)
-		actor.hurt = maxf(0.0, actor.hurt - delta)
+		if actor.attack > 0.0:
+			actor.attack = maxf(0.0, actor.attack - delta)
+		if actor.special > 0.0:
+			actor.special = maxf(0.0, actor.special - delta)
+		if actor.hurt > 0.0:
+			actor.hurt = maxf(0.0, actor.hurt - delta)
 	for index in range(retired.size() - 1, -1, -1):
 		retired[index]["death"] = float(retired[index]["death"]) + delta
 		if float(retired[index]["death"]) >= Motion.death_seconds(retired[index]["enemy"]):
@@ -86,14 +115,16 @@ func advance(delta: float) -> void:
 
 
 func draw_ground(canvas: CanvasItem, detail: float) -> void:
-	for id in actors:
-		Effects.telegraph(canvas, actors[id], detail)
+	for actor in _bosses:
+		Effects.telegraph(canvas, actor, detail)
 
 
-func draw_enemy(canvas: CanvasItem, enemy: Dictionary) -> void:
-	var actor: Dictionary = actors.get(int(enemy["entity_id"]), {"enemy": enemy, "clock": 0.0, "age": 1.0})
+func draw_enemy(canvas: CanvasItem, enemy: Dictionary) -> Vector2:
+	# The draw list and actor table are synced from the same snapshot.
+	var actor: Dictionary = actors[int(enemy["entity_id"])]
 	if not actor.get("dead", false):
 		_draw_actor(canvas, actor)
+	return actor["position"]
 
 
 func draw_retired(canvas: CanvasItem) -> void:
@@ -103,10 +134,9 @@ func draw_retired(canvas: CanvasItem) -> void:
 
 func _draw_actor(canvas: CanvasItem, actor: Dictionary) -> void:
 	var enemy: Dictionary = actor["enemy"]
-	var definition := Art.creature(enemy)
+	var definition: Dictionary = actor["definition"]
 	var art := str(definition["art"])
-	var center: Vector2 = actor.get("position", Vector2(float(enemy["x_milli"]), float(enemy["y_milli"])) / 1000.0)
-	center = Motion.visual_center(art, center)
+	var center := Motion.visual_center(art, actor["position"])
 	var pose := Motion.pose(actor)
 	var tint: Color = definition.get("tint", Color.WHITE)
 	var alpha := minf(1.0, float(actor["age"]) / 0.12)

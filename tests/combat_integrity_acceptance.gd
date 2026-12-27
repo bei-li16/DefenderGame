@@ -27,6 +27,10 @@ func _run() -> void:
 		_replay_inputs(rules)
 		_swept_hits(rules)
 		_first_contact(rules)
+		_band_equivalence(rules)
+		_same_tick_knockback(rules)
+		_defense_order(rules)
+		_restart_bonuses(rules)
 		_isolated_snapshots(rules)
 		await _pause_resume(rules)
 	for failure in failures:
@@ -175,6 +179,111 @@ func _first_contact(rules: Dictionary) -> void:
 	_check(Projectiles.segment_hit_t(0, 0, 0, 0, 0, 2, 1) < 0, "Stationary arrow hit outside its radius")
 
 
+func _band_equivalence(rules: Dictionary) -> void:
+	# Compare the accelerated lookup with an exhaustive scan of live targets.
+	# Cover negative and boundary Y, different sizes, and both shot directions.
+	var model := _encounter(rules, 48)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7404
+	for i in range(model.enemies.size()):
+		var enemy := model.enemies[i]
+		enemy.x_milli = rng.randi_range(260000, 1600000)
+		enemy.y_milli = (i % 10 - 1) * Projectiles.COLLISION_BAND_HEIGHT_MILLI
+		enemy.collision_radius_milli = rng.randi_range(1000, 155000)
+		enemy.hp = 0 if i % 7 == 0 else 10000
+	var contacts := 0
+	for i in range(160):
+		var arrow := _arrow()
+		arrow.pierce_remaining = 0
+		arrow.damage = 1
+		arrow.hit_entity_ids = [model.enemies[i % model.enemies.size()].entity_id]
+		var ax := rng.randi_range(0, 1800000)
+		var ay := rng.randi_range(-150000, 1050000)
+		var bx := rng.randi_range(0, 1800000)
+		var by := rng.randi_range(-150000, 1050000)
+		arrow.x_milli = ax
+		arrow.y_milli = ay
+		arrow.vx_milli = bx - ax
+		arrow.vy_milli = by - ay
+		var best_t := 2.0
+		var expected := -1
+		for enemy in model.enemies:
+			if enemy.hp <= 0 or arrow.hit_entity_ids.has(enemy.entity_id):
+				continue
+			var t := Projectiles.segment_hit_t(ax, ay, bx, by, enemy.x_milli, enemy.y_milli,
+				enemy.collision_radius_milli + arrow.collision_radius_milli)
+			if t >= 0.0 and (t < best_t or (t == best_t and enemy.entity_id < expected)):
+				best_t = t
+				expected = enemy.entity_id
+		model.projectiles = [arrow]
+		var events: Array[Dictionary] = []
+		Projectiles.update(model, events)
+		var actual := -1
+		for event in events:
+			if event.type == "hit":
+				actual = event.entity_id
+				contacts += 1
+		_check(actual == expected, "Broad phase changed first contact for sweep %d" % i)
+	_check(contacts > 0 and contacts < 160, "Collision fixture must exercise both hits and misses")
+
+
+func _same_tick_knockback(rules: Dictionary) -> void:
+	var model := _encounter(rules, 1)
+	var enemy := model.enemies[0]
+	enemy.merge({"x_milli": 600000, "y_milli": 480000, "hp": 1000,
+		"knockback_resistance_permille": 0, "collision_radius_milli": 30000}, true)
+	var first := _arrow()
+	first.merge({"x_milli": 600000, "vx_milli": 0, "power": true, "damage": 1,
+		"knockback_milli": 200000, "pierce_remaining": 0}, true)
+	var second := first.duplicate(true)
+	second.merge({"x_milli": 831000, "power": false, "entity_id": 9002}, true)
+	# Reverse iteration moves the target to X=800000 before the second bolt
+	# touches its new right edge (including both collision radii).
+	model.projectiles = [second, first]
+	var events: Array[Dictionary] = []
+	Projectiles.update(model, events)
+	var hits := []
+	for event in events:
+		if event.type == "hit":
+			hits.append(event.projectile_id)
+	_check(hits == [9001, 9002], "Later shots missed a target knocked outside the old bounds")
+
+
+func _defense_order(rules: Dictionary) -> void:
+	var model := _encounter(rules, 4)
+	model.defense_levels = {"lava_moat": 1, "magic_tower": 1}
+	for i in range(4):
+		var enemy := model.enemies[i]
+		enemy.x_milli = int(rules.world.castle_x_milli) + (100000 if i == 3 else 50000)
+		enemy.hp = 1 if i == 0 else 1000
+	var expected := [model.enemies[0].entity_id, model.enemies[1].entity_id,
+		model.enemies[2].entity_id, model.enemies[3].entity_id, model.enemies[1].entity_id]
+	model.enemies.reverse()
+	var events: Array[Dictionary] = []
+	model._update_defenses(events)
+	var targets := []
+	for event in events:
+		if event.type == "damage":
+			targets.append(event.entity_id)
+	_check(targets == expected, "Tower must skip moat kills and break equal-X ties by entity ID")
+
+
+func _restart_bonuses(rules: Dictionary) -> void:
+	var model := RunModel.new()
+	var rewards := []
+	for profile in [{"upgrades": {"coin_bounty": 3, "senior_hunter": 5, "wall_armor": 2}}, {}]:
+		model.setup(rules, "stage_001", 7405, profile)
+		var events: Array[Dictionary] = []
+		model._damage_wall(50, "enemy", 1, events)
+		for id in [1, 2]:
+			model.enemies.append({"entity_id": id, "enemy_id": "melee_basic", "tags": [],
+				"hp": 0, "reward_xp": 1000, "reward_coins": 10})
+		model._resolve_deaths(events)
+		rewards.append([model.coins_earned, model.xp_earned, model.wall_max_hp - model.wall_hp])
+	_check(rewards[0][0] > 20 and rewards[0][1] > 2000 and rewards[0][2] < 50
+		and rewards[1] == [20, 2000, 50], "Restart carried over cached rewards or armor")
+
+
 func _isolated_snapshots(rules: Dictionary) -> void:
 	var model := _encounter(rules, 1)
 	var enemy := model.enemies[0]
@@ -195,6 +304,14 @@ func _isolated_snapshots(rules: Dictionary) -> void:
 		and frame.projectiles[0].weapon_id == model.weapon_id, "Displayed arrow differs from simulated arrow")
 	frame.projectiles[0].x_milli = -1000
 	_check(arrow.x_milli == 500000, "Frame mutation changed the projectile")
+	for key in ["entity_id", "enemy_id", "name_key", "x_milli", "y_milli", "hp", "max_hp", "tags",
+			"collision_radius_milli", "attack_x_milli", "attack_interval_ticks", "attack_cooldown",
+			"special", "special_interval_ticks", "special_counter", "freeze_ticks", "stun_ticks",
+			"slow_ticks", "slow_permille", "burn_ticks", "poison_ticks"]:
+		_check(frame.enemies[0].get(key) == enemy[key], "Incorrect presentation field: " + key)
+	frame.enemies[0].tags.append("boss")
+	frame.enemies[0].hp = -1
+	_check(not enemy.tags.has("boss") and enemy.hp > 0, "Displayed enemy shared mutable state")
 	current.projectiles[0].hit_entity_ids.clear()
 	current.enemies[0].tags.append("boss")
 	current.enemies[0].resistances.fire = 999

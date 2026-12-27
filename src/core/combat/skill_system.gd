@@ -144,7 +144,11 @@ static func falling_snapshot(model) -> Array[Dictionary]:
 		var skill: Dictionary = ongoing["skill"]
 		for index in range(int(ongoing["impact_cursor"]), int(ongoing["launch_cursor"])):
 			var item: Dictionary = ongoing["impacts"][index].duplicate()
-			item.merge({"skill_id": skill["id"], "element": skill["element"], "tier": skill["tier"], "radius_milli": skill["radius_milli"], "splash_radius_milli": skill["splash_radius_milli"]})
+			item["skill_id"] = skill["id"]
+			item["element"] = skill["element"]
+			item["tier"] = skill["tier"]
+			item["radius_milli"] = skill["radius_milli"]
+			item["splash_radius_milli"] = skill["splash_radius_milli"]
 			result.append(item)
 	return result
 
@@ -165,11 +169,21 @@ static func apply_pulse(model, skill: Dictionary, target_x: int, target_y: int, 
 	var outer := int(skill["splash_radius_milli"])
 	var direct_squared := direct * direct
 	var outer_squared := outer * outer
-	for enemy in model.enemies:
+	var reach := maxi(direct, outer)
+	var element := str(skill["element"])
+	var direct_damage := int(skill["damage"])
+	var enemies: Array[Dictionary] = model.enemies
+	for enemy in enemies:
+		# Reject distant columns before reading Y or testing the exact disk.
+		# A point on the direct radius still hits when both radii coincide.
+		var dx := int(enemy["x_milli"]) - target_x
+		if absi(dx) > reach:
+			continue
 		if int(enemy["hp"]) <= 0:
 			continue
-		var squared := int(model._distance_squared(enemy["x_milli"], enemy["y_milli"], target_x, target_y))
-		var damage := int(skill["damage"])
+		var dy := int(enemy["y_milli"]) - target_y
+		var squared := dx * dx + dy * dy
+		var damage := direct_damage
 		var zone := "direct"
 		if squared > direct_squared:
 			if squared >= outer_squared:
@@ -178,7 +192,7 @@ static func apply_pulse(model, skill: Dictionary, target_x: int, target_y: int, 
 			damage = damage_at_distance(skill, sqrt(float(squared)))
 		if damage <= 0:
 			continue
-		model._apply_enemy_damage(enemy, damage, str(skill["element"]), events)
+		model._apply_enemy_damage(enemy, damage, element, events)
 		events[-1]["skill_id"] = skill["id"]
 		events[-1]["hit_zone"] = zone
 		hits.append({"entity_id": enemy["entity_id"], "x_milli": enemy["x_milli"], "y_milli": enemy["y_milli"], "hit_zone": zone})

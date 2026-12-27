@@ -469,14 +469,7 @@ static func _validate_endless(config: Dictionary, enemy_ids: Array[String], boss
 static func validate_localization(localization: Dictionary, config: Dictionary) -> Array[Dictionary]:
 	var errors: Array[Dictionary] = []
 	var required_keys: Array[String] = REQUIRED_UI_KEYS.duplicate()
-	for collection_name in ["weapons", "skills", "enemies", "upgrades", "stages"]:
-		for item_value in _as_array(config.get(collection_name, [])):
-			var item: Dictionary = _as_dictionary(item_value)
-			for field in ["name_key", "description_key"]:
-				var key := str(item.get(field, ""))
-				if not key.is_empty() and not required_keys.has(key):
-					required_keys.append(key)
-	for collection_name in ["honors"]:
+	for collection_name in ["weapons", "skills", "enemies", "upgrades", "stages", "honors"]:
 		for item_value in _as_array(config.get(collection_name, [])):
 			var item: Dictionary = _as_dictionary(item_value)
 			for field in ["name_key", "description_key"]:
@@ -504,6 +497,14 @@ static func validate_localization(localization: Dictionary, config: Dictionary) 
 		for key in required_keys:
 			if not catalog.has(key) or str(catalog.get(key, "")).is_empty():
 				_add_error(errors, "localization.%s.%s" % [locale, key], "missing_translation")
+		for honor in _as_array(config.get("honors", [])):
+			var description := str(_as_dictionary(honor).get("description_key", ""))
+			var template := str(catalog.get(description, ""))
+			if not template.is_empty() and (template.count("{milestones}") != 1 or template.count("{bonus}") != 1):
+				_add_error(errors, "localization.%s.%s" % [locale, description], "invalid_honor_template")
+		var seconds := str(catalog.get("common.seconds_short", ""))
+		if not seconds.is_empty() and (seconds.count("%.1f") != 1 or seconds.replace("%.1f", "").strip_edges().is_empty()):
+			_add_error(errors, "localization.%s.common.seconds_short" % locale, "missing_duration_unit")
 	return errors
 
 

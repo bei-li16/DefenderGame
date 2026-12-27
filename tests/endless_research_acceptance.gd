@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Research = preload("res://src/core/rules/research_catalog.gd")
+const Progression = preload("res://src/core/rules/progression.gd")
 const Attack = preload("res://src/core/rules/attack_catalog.gd")
 const Skills = preload("res://src/core/rules/skill_catalog.gd")
 const RunModel = preload("res://src/core/combat/run_model.gd")
@@ -26,6 +27,7 @@ func _run() -> void:
 	_check_deep_combat()
 	_check_validation()
 	_check_saves()
+	_check_currency_limits()
 	await _check_ui()
 	app.get("audio").stop_all()
 	for failure in failures:
@@ -222,6 +224,33 @@ func _check_saves() -> void:
 	var loaded: Dictionary = save_service.load_profile_slot(app.get("active_save_slot"), {})
 	_expect(bool(loaded.get("ok", false)) and app.call("_normalize_profile", loaded["payload"])["upgrades"] == app.get("profile")["upgrades"], "deep levels survive an actual disk reload")
 	_expect(snapshot_model.profile_snapshot["upgrades"]["strength"] == 1000000 and snapshot_model.attack_stats == Attack.effective(config, before, snapshot_model.weapon), "purchases cannot alter an already-started combat snapshot")
+
+
+func _check_currency_limits() -> void:
+	const LIMIT := Progression.MAX_SAFE_INTEGER
+	const HUGE := 9223372036854775807
+	var profile := _profile()
+	profile["xp"] = LIMIT - 10
+	for key in ["coins_spent", "crystals_spent", "total_coins_earned", "crystals_earned"]:
+		profile["stats"][key] = LIMIT - 1
+	app.set("profile", profile)
+	var adjusted: Dictionary = app.call("update_balances", HUGE, -1)
+	_expect(bool(adjusted.get("ok", false)) and app.get("profile")["coins"] == LIMIT and app.get("profile")["crystals"] == 0, "admin balances clamp to the exact JSON integer range")
+	app.call("update_balances", LIMIT, LIMIT)
+	var gold: Dictionary = app.call("purchase_upgrade", "strength")
+	var crystal: Dictionary = app.call("purchase_upgrade", "fire_mastery")
+	var spent: Dictionary = app.get("profile")["stats"]
+	_expect(bool(gold.get("ok", false)) and bool(crystal.get("ok", false)) and spent["coins_spent"] == LIMIT and spent["crystals_spent"] == LIMIT, "large purchases saturate both lifetime spending counters")
+	var run := {"run_id": "extreme-payout", "reward_version": "v1", "stage_id": "stage_001", "stage_number": 1, "status": "victory", "coins": HUGE, "xp": HUGE, "kills": HUGE}
+	var result: Dictionary = app.call("settle_run", run)
+	var paid: Dictionary = app.get("profile")
+	_expect(bool(result.get("ok", false)) and paid["coins"] == LIMIT and paid["xp"] == LIMIT and paid["stats"]["total_coins_earned"] == LIMIT and paid["stats"]["crystals_earned"] == LIMIT and paid["stats"]["total_kills"] == LIMIT, "extreme run and honor payouts cannot wrap or exceed the save limit")
+	var loaded: Dictionary = app.get("save_service").load_profile_slot(app.get("active_save_slot"), {})
+	var restored: Dictionary = loaded.get("payload", {})
+	_expect(loaded.get("source") == "main" and int(restored["coins"]) == LIMIT and int(restored["xp"]) == LIMIT and int(restored["stats"]["coins_spent"]) == LIMIT and int(restored["stats"]["crystals_spent"]) == LIMIT, "maximum currency and counters survive a verified file round trip")
+	var previous := paid.duplicate(true)
+	var duplicate: Dictionary = app.call("settle_run", run)
+	_expect(bool(duplicate.get("duplicate", false)) and app.get("profile") == previous, "a saturated payout remains idempotent")
 
 
 func _check_ui() -> void:

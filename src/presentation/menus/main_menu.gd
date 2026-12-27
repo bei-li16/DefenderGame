@@ -1085,13 +1085,8 @@ func _add_admin_section(settings_content: VBoxContainer) -> void:
 			feedback.add_theme_color_override("font_color", Color("ff8d7a"))
 	)
 	apply.pressed.connect(func() -> void:
-		var coins_result := GameApp.update_profile_field("coins", maxi(0, int(coins_edit.value)))
-		if not bool(coins_result.get("ok", false)):
-			feedback.text = GameApp.text("feedback.save_failed")
-			feedback.add_theme_color_override("font_color", Color("ff8d7a"))
-			return
-		var crystals_result := GameApp.update_profile_field("crystals", maxi(0, int(crystals_edit.value)))
-		if not bool(crystals_result.get("ok", false)):
+		var result := GameApp.update_balances(int(coins_edit.value), int(crystals_edit.value))
+		if not bool(result.get("ok", false)):
 			feedback.text = GameApp.text("feedback.save_failed")
 			feedback.add_theme_color_override("font_color", Color("ff8d7a"))
 			return
@@ -1106,7 +1101,8 @@ func _add_admin_amount_row(panel: VBoxContainer, label_key: String, current: int
 	var edit := SpinBox.new()
 	edit.name = node_name
 	edit.min_value = 0
-	edit.max_value = 999999999
+	# Editing the other balance must not truncate an existing larger amount.
+	edit.max_value = maxi(999999999, current)
 	edit.step = 1
 	edit.value = current
 	edit.custom_minimum_size.x = 250

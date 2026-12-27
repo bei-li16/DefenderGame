@@ -28,6 +28,7 @@ func _run() -> void:
 	profile["tutorial_complete"] = true
 	app.set("profile", profile)
 	_check_assets()
+	_check_stage_cache()
 	_check_states()
 	await _check_gameplay()
 	await _check_live_bosses()
@@ -36,6 +37,17 @@ func _run() -> void:
 		push_error("[CREATURE FAIL] " + failure)
 	print("[CREATURE ANIMATION] %d passed, %d failed" % [passes, failures.size()])
 	quit(0 if failures.is_empty() else 1)
+
+
+func _check_stage_cache() -> void:
+	Motion.prepare_stage(PackedStringArray(["fast_raider", "ember_shaman"]))
+	_expect(Art._textures.has("anim_spike") and Art._textures.has("anim_tentacle") and Art._textures.has("anim_mage"), "stage preloads both raider skins and shared mage sheet")
+	_expect(not Art._textures.has("anim_dragon") and not Motion._frames.has("dragon") and not Art._regions.has("anim_dragon"), "stage evicts unused boss atlas and frames")
+	var mage := Motion.cell("mage", 0, 0)
+	Motion.prepare_stage(PackedStringArray(["ranged_hexer"]))
+	_expect(mage == Motion.cell("mage", 0, 0), "consecutive stages share required frames")
+	Motion.prepare_stage(PackedStringArray())
+	_expect(not Art._region_quads.has(mage) and not Art._textures.has("anim_mage"), "returning to menu releases atlas mesh references")
 
 
 func _enemy(id: String, entity: int = 1) -> Dictionary:

@@ -16,6 +16,21 @@ const CastleView = preload("res://src/presentation/art/castle_view.gd")
 const CourtyardView = preload("res://src/presentation/art/courtyard_view.gd")
 const FortressVisuals = preload("res://src/presentation/art/fortress_visuals.gd")
 const MagicCursor = preload("res://src/presentation/gameplay/magic_cursor.gd")
+const SUSPENDED_SLEEP_USEC := 16667
+const QUALITY_PROFILES := {
+	"low": {
+		"background_bands": 6, "background_stones": 10, "effect_limit": 12,
+		"floating_text_limit": 8, "effect_detail": 0.45, "shake_multiplier": 0.0
+	},
+	"medium": {
+		"background_bands": 9, "background_stones": 22, "effect_limit": 32,
+		"floating_text_limit": 18, "effect_detail": 0.7, "shake_multiplier": 0.65
+	},
+	"high": {
+		"background_bands": 12, "background_stones": 34, "effect_limit": 64,
+		"floating_text_limit": 32, "effect_detail": 1.0, "shake_multiplier": 1.0
+	}
+}
 
 var _creatures := CreatureVisuals.new()
 var _bow_recoil := 0.0
@@ -58,6 +73,7 @@ var _owns_hidden_cursor := false
 var _pointer_inside_window := true
 var _frozen := false
 var _previous_low_usage := false
+var _previous_sleep_usec := 0
 var _draw_order: Array = []
 # Last known battlefield position per entity id. The snapshot is one tick older
 # than the event stream, so same-tick spawn hits and just-died enemies would
@@ -89,8 +105,10 @@ func _ready() -> void:
 	)
 	get_window().focus_entered.connect(func() -> void: _pointer_inside_window = true)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	Art.release_texture("menu")
 	for key in Art.FILES:
-		Art.texture(key)
+		if key != "menu" and not key.begins_with("anim_"):
+			Art.texture(key)
 	GameApp.audio.play_music("battle", float(GameApp.settings.get("music_volume", 0.65)))
 	GameApp.audio.set_ducked(false)
 	_build_hud()
@@ -110,6 +128,7 @@ func _ready() -> void:
 	if not bool(start_result.get("ok", false)):
 		GameApp.return_to_menu()
 		return
+	CreatureAnimation.prepare_stage(session.stage_enemy_ids())
 	if int(snapshot.get("stage_number", 1)) == 1 and not bool(GameApp.profile.get("tutorial_complete", false)):
 		_show_tutorial_hint()
 	queue_redraw()
@@ -130,12 +149,14 @@ func _process(delta: float) -> void:
 		GameApp.audio.set_ducked(suspended)
 		if suspended:
 			_previous_low_usage = OS.low_processor_usage_mode
+			_previous_sleep_usec = OS.low_processor_usage_mode_sleep_usec
+			OS.low_processor_usage_mode_sleep_usec = maxi(_previous_sleep_usec, SUSPENDED_SLEEP_USEC)
 			OS.low_processor_usage_mode = true
 			GameApp.audio.stop_ambience()
 			_sync_pointer_cursor()
 			queue_redraw()
 		else:
-			OS.low_processor_usage_mode = _previous_low_usage
+			_restore_processor_mode()
 	if suspended:
 		return
 	GameApp.audio.set_ambience(int(snapshot.get("defenses", {}).get("lava_moat_level", 0)) > 0, float(GameApp.settings.get("sfx_volume", 0.85)), false)
@@ -296,8 +317,9 @@ func _on_snapshot(value: Dictionary) -> void:
 	_selection_pending = false
 	snapshot = value
 	_snapshot_blend = 0.0
-	_creatures.sync(value.get("enemies", []))
-	_draw_order = value.get("enemies", []).duplicate()
+	var enemies: Array = value.get("enemies", [])
+	_creatures.sync(enemies)
+	_draw_order = enemies.duplicate()
 	_draw_order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["y_milli"]) < int(b["y_milli"]))
 	if _hud == null:
 		return
@@ -312,16 +334,12 @@ func _on_snapshot(value: Dictionary) -> void:
 	if not _critical_wall_announced and float(value.get("wall_hp", 0)) / maxf(1, float(value.get("wall_max_hp", 1))) <= 0.25:
 		_critical_wall_announced = true
 		_feedback(GameApp.text("hud.wall_critical"), Color("ff967e"), 3.0, 3)
-	var boss_alive := false
-	for enemy in value.get("enemies", []):
-		if enemy.get("tags", []).has("boss"):
-			boss_alive = true
-	var mood := "boss" if boss_alive else "battle"
+	var mood := "boss" if _creatures.has_boss() else "battle"
 	if mood != _battle_mood:
 		_battle_mood = mood
 		GameApp.audio.play_music(mood, float(GameApp.settings.get("music_volume", 0.65)))
 	_last_known_positions.clear()
-	for enemy in snapshot.get("enemies", []):
+	for enemy in enemies:
 		_last_known_positions[int(enemy.get("entity_id", 0))] = Vector2(float(enemy.get("x_milli", 0)) / 1000.0, float(enemy.get("y_milli", 0)) / 1000.0)
 
 
@@ -891,34 +909,7 @@ func _quality_shake(base_strength: float) -> float:
 
 
 func _quality_profile() -> Dictionary:
-	match str(GameApp.settings.get("quality", "medium")):
-		"low":
-			return {
-				"background_bands": 6,
-				"background_stones": 10,
-				"effect_limit": 12,
-				"floating_text_limit": 8,
-				"effect_detail": 0.45,
-				"shake_multiplier": 0.0
-			}
-		"high":
-			return {
-				"background_bands": 12,
-				"background_stones": 34,
-				"effect_limit": 64,
-				"floating_text_limit": 32,
-				"effect_detail": 1.0,
-				"shake_multiplier": 1.0
-			}
-		_:
-			return {
-				"background_bands": 9,
-				"background_stones": 22,
-				"effect_limit": 32,
-				"floating_text_limit": 18,
-				"effect_detail": 0.7,
-				"shake_multiplier": 0.65
-			}
+	return QUALITY_PROFILES.get(GameApp.settings.get("quality", "medium"), QUALITY_PROFILES["medium"])
 
 
 func _entity_position(entity_id: int) -> Vector2:
@@ -932,7 +923,8 @@ func _draw() -> void:
 	if _shake_strength > 0.0:
 		offset = Vector2(sin(_elapsed_visual * 71.0), cos(_elapsed_visual * 83.0)) * _shake_strength
 	draw_set_transform(offset)
-	_draw_background()
+	var detail := float(_quality_profile()["effect_detail"])
+	_draw_background(detail)
 	# Scorch/frost decals sit on the floor, behind creatures and architecture.
 	var active_spells := 0
 	for effect in effects:
@@ -946,21 +938,21 @@ func _draw() -> void:
 	if crowded:
 		for effect in effects:
 			if effect.kind == "spell" and effect.age >= 0.14:
-				_draw_effect(effect)
-	_creatures.draw_ground(self, float(_quality_profile()["effect_detail"]))
+				_draw_effect(effect, detail)
+	_creatures.draw_ground(self, detail)
 	_creatures.draw_retired(self)
 	for enemy in _draw_order:
 		_draw_enemy(enemy)
 	# The complete fortress already contains its own architectural occlusion.
 	# Draw it once over contacting attackers, then its independently aimed bow.
-	_draw_castle()
+	_draw_castle(detail)
 	for projectile in snapshot.get("projectiles", []):
 		_draw_projectile(projectile)
 	_draw_falling_spells()
 	for effect in effects:
 		if crowded and effect.kind == "spell" and effect.age >= 0.14:
 			continue
-		_draw_effect(effect)
+		_draw_effect(effect, detail)
 	# Keep health readable through bright contact flashes and crystal clusters.
 	for enemy in _draw_order:
 		_draw_enemy_health(enemy)
@@ -978,27 +970,27 @@ func _draw() -> void:
 		_draw_crosshair()
 
 
-func _draw_background() -> void:
+func _draw_background(detail: float) -> void:
 	# These are complete alternate plates, not pieces of one tiled background.
-	Art.cover(self, CastleView.floor_key(snapshot), Rect2(0, 0, 1920, 1080), CastleView.FLOOR_TINT)
+	var floor_key := CastleView.floor_key(snapshot)
+	Art.cover(self, floor_key, Rect2(0, 0, 1920, 1080), CastleView.FLOOR_TINT)
 	CourtyardView.draw(self)
-	FortressVisuals.terrain(self, CastleView.floor_key(snapshot) == "lava", _elapsed_visual, float(_quality_profile()["effect_detail"]))
+	FortressVisuals.terrain(self, floor_key == "lava", _elapsed_visual, detail)
 	# Continuous edge shading, not the old hard horizontal band at y=145.
 	draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(1920, 0), Vector2(1920, 260), Vector2(0, 260)]), PackedColorArray([Color(0.02, 0.04, 0.07, 0.28), Color(0.02, 0.04, 0.07, 0.28), Color(0.02, 0.04, 0.07, 0), Color(0.02, 0.04, 0.07, 0)]))
 
 
-func _draw_castle() -> void:
+func _draw_castle(detail: float) -> void:
 	var tower_active := int(snapshot.get("defenses", {}).get("magic_tower_level", 0)) > 0
 	CastleView.draw_structure(self)
 	if tower_active:
-		FortressVisuals.tower(self, _elapsed_visual, _tower_flash, float(_quality_profile()["effect_detail"]))
+		FortressVisuals.tower(self, _elapsed_visual, _tower_flash, detail)
 	# The mount stays on the platform; only the upper weapon aims and recoils.
 	FortressVisuals.ballista(self, _aim_visual_angle, _bow_recoil)
 
 func _draw_enemy(enemy: Dictionary) -> void:
-	var position: Vector2 = _creatures.actors.get(int(enemy["entity_id"]), {}).get("position", Vector2(float(enemy["x_milli"]), float(enemy["y_milli"])) / 1000.0)
+	var position: Vector2 = _creatures.draw_enemy(self, enemy)
 	var radius := float(enemy["collision_radius_milli"]) / 1000.0
-	_creatures.draw_enemy(self, enemy)
 	SpellVisuals.status(self, enemy, position, radius, _elapsed_visual)
 	if int(enemy.get("poison_ticks", 0)) > 0:
 		# Bubbles + a distinct damage colour keep poison readable beside burn/ice.
@@ -1008,20 +1000,21 @@ func _draw_enemy(enemy: Dictionary) -> void:
 
 func _draw_enemy_health(enemy: Dictionary) -> void:
 	# Boss health already occupies the dedicated, named top HUD meter.
-	if enemy.get("tags", []).has("boss"):
+	var actor: Dictionary = _creatures.actors[int(enemy["entity_id"])]
+	if actor["boss"]:
 		return
-	var position: Vector2 = _creatures.actors.get(int(enemy["entity_id"]), {}).get("position", Vector2(float(enemy["x_milli"]), float(enemy["y_milli"])) / 1000.0)
+	var position: Vector2 = actor["position"]
 	var radius := float(enemy["collision_radius_milli"]) / 1000.0
 	var bar_width := radius * 2.0
-	var art := Art.creature(enemy)
-	var art_key := str(art["art"])
+	var art_key := str(actor["definition"]["art"])
 	# Flying wings reach far above the torso; anchor their bar to the body so
 	# it remains associated with the creature throughout the downstroke.
 	var head_height := 0.62 if art_key == "bat" else 0.85
 	var bar_y := position.y + float(CreatureAnimation.SETTINGS[art_key]["floor"]) - float(CreatureAnimation.SETTINGS[art_key]["size"]) * head_height - 8.0
 	var hp_ratio := float(enemy["hp"]) / maxf(1.0, float(enemy["max_hp"]))
-	draw_rect(Rect2(position.x - radius - 2, bar_y - 2, bar_width + 4, 10), Color("1b1824"))
-	draw_rect(Rect2(position.x - radius - 2, bar_y - 2, bar_width + 4, 10), Color("858b7a"), false, 1)
+	var frame := Rect2(position.x - radius - 2, bar_y - 2, bar_width + 4, 10)
+	draw_rect(frame, Color("1b1824"))
+	draw_rect(frame, Color("858b7a"), false, 1)
 	draw_rect(Rect2(position.x - radius, bar_y, bar_width * hp_ratio, 6), Color("4c9163"))
 	draw_line(Vector2(position.x - radius, bar_y), Vector2(position.x - radius + bar_width * hp_ratio, bar_y), Color("a7d8ab"), 1)
 
@@ -1030,11 +1023,10 @@ func _draw_projectile(projectile: Dictionary) -> void:
 	# to impacts and affected enemies, never a random in-flight recoloring.
 	BoltVisuals.draw(self, projectile, str(snapshot.get("weapon_id", "basic_bow")))
 
-func _draw_effect(effect: Dictionary) -> void:
+func _draw_effect(effect: Dictionary, detail: float) -> void:
 	var kind := str(effect.get("kind", ""))
 	var position: Vector2 = effect.get("position", Vector2.ZERO)
 	var progress := clampf(float(effect.get("age", 0.0)) / maxf(0.01, float(effect.get("duration", 1.0))), 0.0, 1.0)
-	var detail := float(_quality_profile()["effect_detail"])
 	if kind == "spell":
 		_draw_spell_effect(effect, progress, detail)
 		return
@@ -1094,11 +1086,16 @@ func _sync_pointer_cursor() -> void:
 		_owns_hidden_cursor = false
 
 
+func _restore_processor_mode() -> void:
+	OS.low_processor_usage_mode_sleep_usec = _previous_sleep_usec
+	OS.low_processor_usage_mode = _previous_low_usage
+
+
 func _exit_tree() -> void:
 	if get_viewport() == get_tree().root:
 		GameApp.set_battlefield_visible(false)
 	if _frozen:
-		OS.low_processor_usage_mode = _previous_low_usage
+		_restore_processor_mode()
 	GameApp.audio.stop_ambience()
 	if _owns_hidden_cursor:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -1176,10 +1173,10 @@ func _cast_target_valid(skill: Dictionary, position: Vector2) -> bool:
 
 func _nearest_enemy(position: Vector2, maximum_distance: float) -> Vector2:
 	var best := Vector2.INF
-	var best_distance := maximum_distance
+	var best_distance := maximum_distance * maximum_distance
 	for enemy in snapshot.get("enemies", []):
 		var enemy_position := Vector2(float(enemy["x_milli"]) / 1000.0, float(enemy["y_milli"]) / 1000.0)
-		var distance := position.distance_to(enemy_position)
+		var distance := position.distance_squared_to(enemy_position)
 		if distance < best_distance:
 			best_distance = distance
 			best = enemy_position

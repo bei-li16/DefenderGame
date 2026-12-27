@@ -2,6 +2,7 @@ class_name DefenderHonorService
 extends RefCounted
 
 const StageCatalog = preload("res://src/core/rules/stage_catalog.gd")
+const Progression = preload("res://src/core/rules/progression.gd")
 # Honor chains in the original Defender II style: each honor has three
 # milestone levels, every newly reached level pays coin/xp rewards once
 # (ledger keys "id:level") and grants a permanent passive bonus that the run
@@ -25,39 +26,33 @@ static func honor_level(definition: Dictionary, stats: Dictionary) -> int:
 	return level
 
 
+static func _add_stat(stats: Dictionary, key: String, amount: int = 1) -> void:
+	stats[key] = Progression.add_amount(int(stats.get(key, 0)), amount)
+
+
 func apply_result(profile: Dictionary, result: Dictionary, config: Dictionary) -> Dictionary:
 	var updated := profile.duplicate(true)
-	var stats: Dictionary = updated.get("stats", {}).duplicate(true)
-	stats["total_kills"] = int(stats.get("total_kills", 0)) + int(result.get("kills", 0))
-	stats["bosses_defeated"] = int(stats.get("bosses_defeated", 0)) + int(result.get("bosses_slain", 0))
-	stats["spells_cast"] = int(stats.get("spells_cast", 0)) + int(result.get("spells_cast", 0))
-	stats["fire_casts"] = int(stats.get("fire_casts", 0)) + int(result.get("fire_casts", 0))
-	stats["ice_casts"] = int(stats.get("ice_casts", 0)) + int(result.get("ice_casts", 0))
-	stats["lightning_casts"] = int(stats.get("lightning_casts", 0)) + int(result.get("lightning_casts", 0))
-	stats["total_coins_earned"] = int(stats.get("total_coins_earned", 0)) + int(result.get("coins", 0))
-	stats["highest_stage_reached"] = maxi(int(stats.get("highest_stage_reached", 0)), int(result.get("stage_number", 0)))
+	var stats: Dictionary = updated.get("stats", {})
+	_add_stat(stats, "total_kills", int(result.get("kills", 0)))
+	_add_stat(stats, "bosses_defeated", int(result.get("bosses_slain", 0)))
+	for key in ["spells_cast", "fire_casts", "ice_casts", "lightning_casts"]:
+		_add_stat(stats, key, int(result.get(key, 0)))
+	_add_stat(stats, "total_coins_earned", int(result.get("coins", 0)))
+	stats["highest_stage_reached"] = Progression.bounded_amount(maxi(int(stats.get("highest_stage_reached", 0)), int(result.get("stage_number", 0))))
 	var victory := str(result.get("status", "")) == "victory"
 	# Status-page battle record (参考 Status screen: Win/Lose/Win%).
+	_add_stat(stats, "battles_won" if victory else "battles_lost")
 	if victory:
-		stats["battles_won"] = int(stats.get("battles_won", 0)) + 1
-	else:
-		stats["battles_lost"] = int(stats.get("battles_lost", 0)) + 1
-	if victory:
-		stats["stages_completed"] = int(stats.get("stages_completed", 0)) + 1
+		_add_stat(stats, "stages_completed")
 		if int(result.get("wall_percent", 0)) >= 100:
-			stats["perfect_stages"] = int(stats.get("perfect_stages", 0)) + 1
-	var weapons_used: Array = stats.get("weapons_used", []).duplicate()
+			_add_stat(stats, "perfect_stages")
+	var weapons_used: Array = stats.get("weapons_used", [])
 	var weapon_id := str(result.get("weapon_id", ""))
 	if not weapon_id.is_empty() and not weapons_used.has(weapon_id):
 		weapons_used.append(weapon_id)
 	stats["weapons_used"] = weapons_used
 	updated["stats"] = stats
 
-	var evaluation := evaluate(updated, config)
-	updated["honors"] = evaluation["honors"]
-	updated["honor_reward_ledger"] = evaluation["ledger"]
-	updated["coins"] = int(updated.get("coins", 0)) + evaluation["coins"]
-	updated["xp"] = int(updated.get("xp", 0)) + evaluation["xp"]
 	# Crystals reward the FIRST clear of a stage.  Amounts come from
 	# rules.crystal_rewards: base + one step bonus per step_stages of stage
 	# number, plus a boss bonus; repeats pay nothing.  The best_results map
@@ -69,10 +64,11 @@ func apply_result(profile: Dictionary, result: Dictionary, config: Dictionary) -
 	var previous_best: Dictionary = updated.get("best_results", {}).get(stage_id, {})
 	if victory and str(previous_best.get("status", "")) != "victory":
 		crystals_awarded = first_clear_crystals(stage_id, config)
-	updated["crystals"] = int(updated.get("crystals", 0)) + crystals_awarded
+	updated["crystals"] = Progression.add_amount(int(updated.get("crystals", 0)), crystals_awarded)
 	if crystals_awarded > 0:
-		var crystal_stats: Dictionary = updated.get("stats", {})
-		crystal_stats["crystals_earned"] = int(crystal_stats.get("crystals_earned", 0)) + crystals_awarded
+		_add_stat(stats, "crystals_earned", crystals_awarded)
+	# Great Mage can cross a milestone on this very first clear.
+	var evaluation := _apply_honors(updated, config)
 	return {
 		"ok": true,
 		"profile": updated,
@@ -110,7 +106,7 @@ static func expected_crystal_income(profile: Dictionary, config: Dictionary) -> 
 	for stage_id in best:
 		var record: Variant = best.get(stage_id, {})
 		if record is Dictionary and str(record.get("status", "")) == "victory":
-			total += first_clear_crystals(str(stage_id), config)
+			total = Progression.add_amount(total, first_clear_crystals(str(stage_id), config))
 	return total
 
 
@@ -125,21 +121,26 @@ func reconcile(profile: Dictionary, config: Dictionary) -> Dictionary:
 	var topup := 0
 	if not bool(updated.get("crystal_topup_v1", false)):
 		var expected := expected_crystal_income(updated, config)
-		var earned := int(updated.get("stats", {}).get("crystals_earned", 0))
+		var earned := Progression.bounded_amount(int(updated.get("stats", {}).get("crystals_earned", 0)))
 		topup = maxi(0, expected - earned)
 		if topup > 0:
-			updated["crystals"] = int(updated.get("crystals", 0)) + topup
-			var topup_stats: Dictionary = updated.get("stats", {}).duplicate(true)
-			topup_stats["crystals_earned"] = earned + topup
+			updated["crystals"] = Progression.add_amount(int(updated.get("crystals", 0)), topup)
+			var topup_stats: Dictionary = updated.get("stats", {})
+			topup_stats["crystals_earned"] = expected
 			updated["stats"] = topup_stats
 		updated["crystal_topup_v1"] = true
+	var evaluation := _apply_honors(updated, config)
+	return {"ok": true, "profile": updated, "honor_coins": evaluation["coins"], "honor_xp": evaluation["xp"], "new_honors": evaluation["new_honors"], "crystal_topup": topup}
+
+
+func _apply_honors(updated: Dictionary, config: Dictionary) -> Dictionary:
 	var evaluation := evaluate(updated, config)
 	updated["honors"] = evaluation["honors"]
 	updated["honor_reward_ledger"] = evaluation["ledger"]
 	if evaluation["coins"] > 0 or evaluation["xp"] > 0:
-		updated["coins"] = int(updated.get("coins", 0)) + evaluation["coins"]
-		updated["xp"] = int(updated.get("xp", 0)) + evaluation["xp"]
-	return {"ok": true, "profile": updated, "honor_coins": evaluation["coins"], "honor_xp": evaluation["xp"], "new_honors": evaluation["new_honors"], "crystal_topup": topup}
+		updated["coins"] = Progression.add_amount(int(updated.get("coins", 0)), int(evaluation["coins"]))
+		updated["xp"] = Progression.add_amount(int(updated.get("xp", 0)), int(evaluation["xp"]))
+	return evaluation
 
 
 func evaluate(profile: Dictionary, config: Dictionary) -> Dictionary:
@@ -174,9 +175,9 @@ func evaluate(profile: Dictionary, config: Dictionary) -> Dictionary:
 				continue
 			ledger.append(key)
 			if milestone_level <= reward_coins.size():
-				coins += int(reward_coins[milestone_level - 1])
+				coins = Progression.add_amount(coins, int(reward_coins[milestone_level - 1]))
 			if milestone_level <= reward_xp.size():
-				xp += int(reward_xp[milestone_level - 1])
+				xp = Progression.add_amount(xp, int(reward_xp[milestone_level - 1]))
 			new_honors.append(key)
 		honors[honor_id] = level
 	return {"honors": honors, "ledger": ledger, "coins": coins, "xp": xp, "new_honors": new_honors}

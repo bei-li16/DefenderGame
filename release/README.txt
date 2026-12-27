@@ -1,5 +1,5 @@
 AEGIS OF EMBER / 余烬守望
-Version 1.8.3-windows - Windows x86_64
+Version 1.8.4-windows - Windows x86_64
 
 An offline, single-player castle defense game. No account, server, payment,
 telemetry, or mandatory network connection is used.
@@ -17,7 +17,14 @@ Do not place an older DefenderGame.pck beside the new executable.
 升级前关闭游戏并备份 savedata，再将存档复制到新版本的解压目录。
 请勿将旧 DefenderGame.pck 放入新目录。此版本未进行数字签名。
 
-VERSION 1.8.3 / 本版更新（config14 / schema6）
+VERSION 1.8.4 / 本版更新（config14 / schema6）
+Honor descriptions now use live milestones. First clears credit crystals
+before honors. Saves recover from a lone backup. Combat reuses geometry,
+preloads enemies by stage and reduces idle processing while paused.
+荣誉说明随配置更新。首通水晶当局计入荣誉，极低血量获胜也能正确记录。
+仅剩备份时仍可恢复进度。按关卡预载角色图集，减少密集战斗和暂停时的开销。
+
+VERSION 1.8.3 / 更新记录（config14 / schema6）
 The main menu explains spell effects and mana costs. The combat HUD shows
 how to select, cast or cancel a spell. Hints adapt to UI scale and language.
 主菜单新增三系法术效果与阶位提示。战斗中，未选法术时显示快捷键，

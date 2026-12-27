@@ -10,29 +10,55 @@ const NO_TARGETS := []
 
 
 static func update(model, events: Array[Dictionary]) -> void:
-	if model.projectiles.is_empty():
+	var projectiles: Array[Dictionary] = model.projectiles
+	if projectiles.is_empty():
 		return
-	var enemy_bands := build_enemy_bands(model)
 	var right := int(model.config["world"]["width_milli"]) + 100000
 	var bottom := int(model.config["world"]["height_milli"]) + 100000
-	for projectile_index in range(model.projectiles.size() - 1, -1, -1):
-		var projectile: Dictionary = model.projectiles[projectile_index]
+	# The whole volley often travels in empty space before reaching a wave.
+	# Collect the outer edges while indexing Y so these sweeps can skip all
+	# band lookups. Bounds only expand within this step, including knockback.
+	var enemy_bands := {}
+	var leftmost := right
+	var rightmost := -100000
+	var enemies: Array[Dictionary] = model.enemies
+	for enemy in enemies:
+		if int(enemy["hp"]) <= 0:
+			continue
+		var enemy_radius := int(enemy["collision_radius_milli"])
+		var enemy_x := int(enemy["x_milli"])
+		var enemy_y := int(enemy["y_milli"])
+		leftmost = mini(leftmost, enemy_x - enemy_radius)
+		rightmost = maxi(rightmost, enemy_x + enemy_radius)
+		for band in range(band_index(enemy_y - enemy_radius), band_index(enemy_y + enemy_radius) + 1):
+			if not enemy_bands.has(band):
+				enemy_bands[band] = []
+			enemy_bands[band].append(enemy)
+	for projectile_index in range(projectiles.size() - 1, -1, -1):
+		var projectile := projectiles[projectile_index]
 		var previous_x := int(projectile["x_milli"])
 		var previous_y := int(projectile["y_milli"])
 		var x := previous_x + int(projectile["vx_milli"])
 		var y := previous_y + int(projectile["vy_milli"])
 		projectile["x_milli"] = x
 		projectile["y_milli"] = y
-		projectile["age_ticks"] = int(projectile["age_ticks"]) + 1
-		var expired := int(projectile["age_ticks"]) > 90 or x < -100000 or x > right or y < -100000 or y > bottom
+		var age := int(projectile["age_ticks"]) + 1
+		projectile["age_ticks"] = age
+		var expired := age > 90 or x < -100000 or x > right or y < -100000 or y > bottom
 		var radius := int(projectile["collision_radius_milli"])
 		# Search the same sweep again only after a piercing hit. A fast bolt
 		# may completely cross several targets between two physics ticks.
-		while not enemy_bands.is_empty():
+		while maxi(previous_x, x) + radius >= leftmost and mini(previous_x, x) - radius <= rightmost and not enemy_bands.is_empty():
 			var hit := first_hit(enemy_bands, previous_x, previous_y, x, y, radius, projectile.get("hit_entity_ids", NO_TARGETS))
 			if hit.is_empty():
 				break
 			_apply_hit(model, hit, projectile, events)
+			if projectile["power"]:
+				var moved: Dictionary = hit.enemy
+				var moved_x := int(moved["x_milli"])
+				var moved_radius := int(moved["collision_radius_milli"])
+				leftmost = mini(leftmost, moved_x - moved_radius)
+				rightmost = maxi(rightmost, moved_x + moved_radius)
 			var remaining := int(projectile.get("pierce_remaining", 0))
 			if remaining <= 0:
 				expired = true
@@ -42,7 +68,7 @@ static func update(model, events: Array[Dictionary]) -> void:
 				projectile["hit_entity_ids"] = []
 			projectile["hit_entity_ids"].append(int(hit.enemy.entity_id))
 		if expired:
-			model.projectiles.remove_at(projectile_index)
+			projectiles.remove_at(projectile_index)
 
 
 static func _apply_hit(model, hit: Dictionary, projectile: Dictionary, events: Array[Dictionary]) -> void:
@@ -82,39 +108,32 @@ static func apply_poison(model, enemy: Dictionary, projectile: Dictionary, event
 		model._emit(events, "status", {"status": "poison", "entity_id": enemy["entity_id"], "duration_ticks": duration})
 
 
-static func build_enemy_bands(model) -> Dictionary:
-	var bands: Dictionary = {}
-	for enemy in model.enemies:
-		if int(enemy["hp"]) <= 0:
-			continue
-		var radius := int(enemy["collision_radius_milli"])
-		var minimum_band := band_index(int(enemy["y_milli"]) - radius)
-		var maximum_band := band_index(int(enemy["y_milli"]) + radius)
-		for band in range(minimum_band, maximum_band + 1):
-			if not bands.has(band):
-				bands[band] = []
-			bands[band].append(enemy)
-	return bands
-
-
 static func first_hit(bands: Dictionary, ax: int, ay: int, bx: int, by: int, radius: int, hit_ids: Array) -> Dictionary:
 	var nearest: Dictionary = NO_HIT
 	var best_t := 2.0
-	var minimum_band := band_index(mini(ay, by) - radius)
-	var maximum_band := band_index(maxi(ay, by) + radius)
+	var top := mini(ay, by) - radius
+	var bottom := maxi(ay, by) + radius
+	var minimum_band := band_index(top)
+	var maximum_band := band_index(bottom)
 	var left := mini(ax, bx)
 	var right := maxi(ax, bx)
 	for band in range(minimum_band, maximum_band + 1):
-		for enemy in bands.get(band, NO_TARGETS):
+		for enemy: Dictionary in bands.get(band, NO_TARGETS):
 			var x := int(enemy["x_milli"])
-			var combined := int(enemy["collision_radius_milli"]) + radius
+			var enemy_radius := int(enemy["collision_radius_milli"])
+			var combined := enemy_radius + radius
 			if x + combined < left or x - combined > right:
+				continue
+			var y := int(enemy["y_milli"])
+			# A circle spanning several bands was already tested in the
+			# first overlapping band. No set or candidate list is needed.
+			if y + enemy_radius < top or y - enemy_radius > bottom:
+				continue
+			if band != minimum_band and y - enemy_radius < band * COLLISION_BAND_HEIGHT_MILLI:
 				continue
 			if int(enemy["hp"]) <= 0 or hit_ids.has(int(enemy["entity_id"])):
 				continue
-			var t := segment_hit_t(ax, ay, bx, by, x, int(enemy["y_milli"]), combined)
-			# A target may occupy two bands. Only commit the nearest hit
-			# after scanning both, without a per-arrow set or candidate list.
+			var t := segment_hit_t(ax, ay, bx, by, x, y, combined)
 			if t >= 0.0 and (t < best_t or (t == best_t and int(enemy["entity_id"]) < int(nearest["entity_id"]))):
 				nearest = enemy
 				best_t = t

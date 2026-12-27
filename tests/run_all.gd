@@ -68,6 +68,7 @@ func _run() -> void:
 		_test_replay_export()
 		_test_bad_config_reports_path(content.rules)
 		_test_missing_translation_reports_path(content.rules, content.localization)
+		_test_builtin_catalogs(content)
 		_test_scene_smoke()
 		_test_core_dependency_boundary()
 		_test_offline_dependency_boundary()
@@ -1326,6 +1327,26 @@ func _test_bad_config_reports_path(source_config: Dictionary) -> void:
 		if str(error.get("field_path", "")) == "enemies[1].id" and str(error.get("error_code", "")) == "duplicate_id":
 			found_path = true
 	_expect(found_path, "bad content reports the exact duplicate field path")
+
+
+func _test_builtin_catalogs(content: ContentService) -> void:
+	var fallback: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://content/catalogs/localization_fallback.json"))
+	_expect(fallback == content.localization, "fallback translations match shipped catalogs")
+	var rules: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://content/config/game_rules_fallback.json"))
+	for key in ["source", "ruleset_version"]:
+		rules[key] = content.rules[key]
+	_expect(rules == content.rules, "fallback gameplay values match primary rules")
+	for locale in ["zh_CN", "en_US"]:
+		var mage := content.text("honor.great_mage.desc", locale)
+		_expect(mage.contains("30 / 90 / 160") and mage.contains("+5%"), "Great Mage thresholds and bonus " + locale)
+		var coins := content.text("honor.big_spender.desc", locale)
+		_expect(coins.contains("+1") and not coins.contains("+1%"), "coin bonus is flat " + locale)
+		_expect(content.text("common.seconds_short", locale) % 1.5 == ("1.5 秒" if locale == "zh_CN" else "1.5 s"), "seconds include units " + locale)
+		var broken := fallback.duplicate(true)
+		broken[locale]["honor.great_mage.desc"] = "3 / 15 / 50"
+		broken[locale]["common.seconds_short"] = "%.1f"
+		var errors := ContentValidator.validate_localization(broken, rules)
+		_expect(errors.size() == 2, "stale honor descriptions and missing units are rejected " + locale)
 
 
 func _test_missing_translation_reports_path(config: Dictionary, source_localization: Dictionary) -> void:

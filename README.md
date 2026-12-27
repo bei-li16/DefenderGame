@@ -15,6 +15,14 @@
 
 **从旧版升级**　先关闭游戏并备份旧目录的 `savedata/`。在首次启动新版前，将整个 `savedata/` 文件夹复制到新版 EXE 旁。请勿复制旧版 `DefenderGame.pck`。本版沿用存档格式 6，可继续原有进度。
 
+## 源码进展
+
+### v1.8.4 存档、荣誉与性能
+
+- 首通水晶计入当局荣誉，大法师的三个门槛为 30、90、160 颗。中英文说明与实际判定共用配置。
+- 低血量获胜也会覆盖旧败局。重复结算不会再发奖励，管理员同时调整两项余额只保存一次。仅剩有效备份时仍可恢复存档。
+- 按关卡预载角色图集，复用动画几何和界面文本，减少穿透箭碰撞查询与暂停时的空闲唤醒。保留原有 30 Hz 战斗逻辑和存档格式 6。
+
 ## v1.8.3 更新内容
 
 - **主菜单战术提示**　火焰灼烧、寒冰减速和雷电打断配有对应图标。需要节省魔力时，可在顶部切换到低阶法术。
@@ -126,6 +134,6 @@ $GodotConsole = 'D:\Software\Godot-4.7.2\Godot_v4.7.2-stable_win64_console.exe'
 & .\tools\build_windows.ps1 -Configuration Release -GodotConsole $GodotConsole
 ```
 
-正式构建生成 `Builds/Windows/DefenderGame.exe`、`Builds/Aegis-of-Ember-1.8.3-Windows-x64.zip` 和 `Builds/SHA256SUMS.txt`。构建清单包含 EXE 和 ZIP，发布配套 PDF 时另加文档摘要。在 `Builds/` 目录也可运行上面的校验命令。EXE、PCK 和 ZIP 不纳入 Git。发行文件见 [GitHub Releases](https://github.com/bei-li16/DefenderGame/releases)。
+正式构建生成 `Builds/Windows/DefenderGame.exe`、`Builds/Aegis-of-Ember-<版本号>-Windows-x64.zip` 和 `Builds/SHA256SUMS.txt`。构建清单包含 EXE 和 ZIP，发布配套 PDF 时另加文档摘要。在 `Builds/` 目录也可运行上面的校验命令。EXE、PCK 和 ZIP 不纳入 Git。发行文件见 [GitHub Releases](https://github.com/bei-li16/DefenderGame/releases)。
 
 工程设计文档提供 [TeX 源文件](docs/DefenderGame-design-architecture.tex) 和 [PDF 在线预览](docs/DefenderGame-design-architecture.pdf)。项目代码与原创内容采用 [MIT 许可](release/GAME_LICENSE.txt)。

@@ -2,6 +2,7 @@ class_name DefenderUpgradeService
 extends RefCounted
 
 const ResearchCatalog = preload("res://src/core/rules/research_catalog.gd")
+const Progression = preload("res://src/core/rules/progression.gd")
 
 func purchase(profile: Dictionary, config: Dictionary, upgrade_id: String) -> Dictionary:
 	var definition := _find_upgrade(config.get("upgrades", []), upgrade_id)
@@ -19,10 +20,11 @@ func purchase(profile: Dictionary, config: Dictionary, upgrade_id: String) -> Di
 	var currency := str(definition.get("currency", "coins"))
 	if currency != "coins" and currency != "crystals":
 		return {"ok": false, "error_code": "unknown_currency", "price": price, "profile": profile}
-	if int(profile.get(currency, 0)) < price:
+	var balance := Progression.bounded_amount(int(profile.get(currency, 0)))
+	if balance < price:
 		return {"ok": false, "error_code": "insufficient_" + currency, "price": price, "currency": currency, "profile": profile}
 	var updated := normalized
-	updated[currency] = int(updated.get(currency, 0)) - price
+	updated[currency] = balance - price
 	var updated_upgrades: Dictionary = updated.get("upgrades", {}).duplicate(true)
 	updated_upgrades[upgrade_id] = current_level + 1
 	updated["upgrades"] = updated_upgrades
@@ -39,11 +41,10 @@ func apply_run_reward(profile: Dictionary, result: Dictionary) -> Dictionary:
 	if ledger.has(key):
 		return {"ok": true, "duplicate": true, "profile": profile.duplicate(true)}
 	var updated := profile.duplicate(true)
-	updated["coins"] = int(updated.get("coins", 0)) + int(result.get("coins", 0))
-	updated["xp"] = int(updated.get("xp", 0)) + int(result.get("xp", 0))
-	var updated_ledger: Array = updated.get("reward_ledger", []).duplicate()
-	if not updated_ledger.has(key):
-		updated_ledger.append(key)
+	updated["coins"] = Progression.add_amount(int(updated.get("coins", 0)), int(result.get("coins", 0)))
+	updated["xp"] = Progression.add_amount(int(updated.get("xp", 0)), int(result.get("xp", 0)))
+	var updated_ledger: Array = updated.get("reward_ledger", [])
+	updated_ledger.append(key)
 	updated["reward_ledger"] = updated_ledger
 	# Reward identities are permanent profile data. Never prune this ledger:
 	# replaying an old result must remain a no-op after any number of runs.

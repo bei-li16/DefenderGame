@@ -9,6 +9,18 @@ extends RefCounted
 # no migration.
 const MAX_LEVEL := 99
 const DEFAULT_BASE_XP := 100
+# The save reader parses JSON numbers as doubles. Keep balances and lifetime
+# counters within the consecutive integers that survive a round trip.
+const MAX_SAFE_INTEGER := 9007199254740991
+
+
+static func bounded_amount(value: int) -> int:
+	return clampi(value, 0, MAX_SAFE_INTEGER)
+
+
+static func add_amount(current: int, earned: int) -> int:
+	# Bound both operands before adding so even an int64-sized reward is safe.
+	return mini(MAX_SAFE_INTEGER, bounded_amount(current) + bounded_amount(earned))
 
 
 static func level_base_xp(rules: Dictionary) -> int:

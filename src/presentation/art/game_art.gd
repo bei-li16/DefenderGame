@@ -35,6 +35,7 @@ const CREATURES := {
 static var _textures: Dictionary = {}
 static var _regions: Dictionary = {}
 static var _quads: Dictionary = {}
+static var _region_quads: Dictionary = {}
 
 
 static func texture(key: String) -> Texture2D:
@@ -43,6 +44,14 @@ static func texture(key: String) -> Texture2D:
 			return null
 		_textures[key] = load("res://Gamematerials/%s.png" % FILES[key]) as Texture2D
 	return _textures[key]
+
+
+static func release_texture(key: String) -> void:
+	if _regions.has(key):
+		for atlas in _regions[key].values():
+			_region_quads.erase(atlas)
+		_regions.erase(key)
+	_textures.erase(key)
 
 
 static func creature(enemy: Dictionary) -> Dictionary:
@@ -64,6 +73,8 @@ static func region(key: String, uv: Rect2) -> AtlasTexture:
 		atlas.region = Rect2(uv.position * atlas.atlas.get_size(), uv.size * atlas.atlas.get_size())
 		atlas.filter_clip = true
 		cells[uv] = atlas
+		# Only the registry's immutable atlas entries can own a cached mesh.
+		_region_quads[atlas] = null
 	return cells[uv]
 
 
@@ -76,13 +87,20 @@ static func cover(canvas: CanvasItem, key: String, destination: Rect2, tint: Col
 
 
 static func draw_sprite(canvas: CanvasItem, asset: Texture2D, center: Vector2, dimensions: Vector2, angle: float = 0.0, tint: Color = Color.WHITE) -> void:
-	var uv := Rect2(0, 0, 1, 1)
+	var mesh: ArrayMesh
 	if asset is AtlasTexture:
 		# CanvasItem.draw_mesh does NOT apply AtlasTexture.region to mesh UVs.
 		# Resolve it explicitly or each turret layer renders the entire tower.
-		uv = Rect2(asset.region.position / asset.atlas.get_size(), asset.region.size / asset.atlas.get_size())
+		mesh = _region_quads.get(asset)
+		if mesh == null:
+			var sheet_size: Vector2 = asset.atlas.get_size()
+			mesh = quad(Rect2(asset.region.position / sheet_size, asset.region.size / sheet_size))
+			if _region_quads.has(asset):
+				_region_quads[asset] = mesh
 		asset = asset.atlas
-	canvas.draw_mesh(quad(uv), asset, Transform2D(angle, dimensions, 0.0, center), tint)
+	else:
+		mesh = quad()
+	canvas.draw_mesh(mesh, asset, Transform2D(angle, dimensions, 0.0, center), tint)
 
 
 static func quad(uv: Rect2 = Rect2(0, 0, 1, 1)) -> ArrayMesh:

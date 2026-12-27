@@ -35,7 +35,9 @@ script = ExtResource("1")
     & $GodotConsole --headless --path $project --import *> "$target\import.log"
     if ($LASTEXITCODE) { throw 'Import failed' }
     & $GodotConsole --headless --path $project --export-release 'Windows Desktop' $exe *> "$target\export.log"
-    if ($LASTEXITCODE) { throw 'Export failed' }
+    if ($LASTEXITCODE -or (Select-String -LiteralPath "$target\export.log" -Pattern 'SCRIPT ERROR|^ERROR:' -Quiet)) {
+        throw "Export failed. Check $target\export.log"
+    }
 } finally {
     [IO.File]::WriteAllBytes($cfg, $original)
     foreach ($file in @($scene, $scriptFile, $uid)) {

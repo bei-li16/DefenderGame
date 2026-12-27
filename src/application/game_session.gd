@@ -28,9 +28,18 @@ func start(config: Dictionary, stage_id: String, seed: int, profile: Dictionary,
 	_pending_commands.clear()
 	_command_log.clear()
 	_event_log.clear()
-	if _started:
+	if _started and snapshot_changed.has_connections():
 		snapshot_changed.emit(_model.presentation_snapshot())
 	return result
+
+
+func stage_enemy_ids() -> PackedStringArray:
+	var ids := PackedStringArray()
+	for group in _model.stage.get("groups", []):
+		var id := str(group["enemy_id"])
+		if not ids.has(id):
+			ids.append(id)
+	return ids
 
 
 func queue_command(command: Dictionary) -> void:
@@ -92,7 +101,8 @@ func _physics_process(_delta: float) -> void:
 		if logging_enabled:
 			_event_log.append_array(events)
 		events_produced.emit(events)
-	snapshot_changed.emit(_model.presentation_snapshot())
+	if snapshot_changed.has_connections():
+		snapshot_changed.emit(_model.presentation_snapshot())
 	if _model.status != "running" and not _finished_emitted:
 		_finished_emitted = true
 		run_finished.emit(_model.result())

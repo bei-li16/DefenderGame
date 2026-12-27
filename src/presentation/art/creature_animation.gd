@@ -16,6 +16,24 @@ const SETTINGS := {
 }
 static var _layouts: Dictionary = {}
 static var _frames: Dictionary = {}
+static var _bounds: Dictionary = {}
+
+
+static func prepare_stage(enemy_ids: PackedStringArray) -> void:
+	# Keep shared sheets across retries. Both the frame and mesh registries
+	# hold AtlasTexture references, so release them together at stage changes.
+	var required := {}
+	for id in enemy_ids:
+		if Art.CREATURES.has(id):
+			required[Art.CREATURES[id]["art"]] = true
+		if id == "fast_raider":
+			required["spike"] = true
+	for art in SETTINGS:
+		if required.has(art):
+			Art.texture("anim_" + art)
+		else:
+			_frames.erase(art)
+			Art.release_texture("anim_" + art)
 
 
 static func cell(art: String, row: int, frame: int) -> AtlasTexture:
@@ -46,10 +64,23 @@ static func pivot(art: String, row: int, frame: int) -> Vector2:
 
 
 static func rectangle(art: String, row: int, frame: int, center: Vector2) -> Rect2:
-	var size := float(SETTINGS[art]["size"])
-	var feet := center + Vector2(0, float(SETTINGS[art]["floor"]))
-	var entry: Array = layout(art)["rects"][clampi(row, 0, 3) * COLUMNS + clampi(frame, 0, 5)]
-	return Rect2(feet - pivot(art, row, frame) * size, Vector2(float(entry[2]), float(entry[3])) * size / float(layout(art)["unit"]))
+	# Store the authored offset and dimensions, never a world position.
+	# At most ROWS * COLUMNS rectangles per creature sheet.
+	if not _bounds.has(art):
+		var size := float(SETTINGS[art]["size"])
+		var sheet := layout(art)
+		var bounds: Array[Rect2] = []
+		for i in range(ROWS * COLUMNS):
+			var entry: Array = sheet["rects"][i]
+			var point: Array = sheet["pivots"][i]
+			var offset := Vector2(float(point[0]), float(point[1])) * size
+			var dimensions := Vector2(float(entry[2]), float(entry[3])) * size / float(sheet["unit"])
+			bounds.append(Rect2(-offset, dimensions))
+		_bounds[art] = bounds
+	var index := clampi(row, 0, ROWS - 1) * COLUMNS + clampi(frame, 0, COLUMNS - 1)
+	var rect: Rect2 = _bounds[art][index]
+	rect.position += center + Vector2(0, float(SETTINGS[art]["floor"]))
+	return rect
 
 
 static func visual_center(art: String, center: Vector2) -> Vector2:
@@ -77,17 +108,18 @@ static func special_windup(enemy: Dictionary) -> float:
 
 static func pose(actor: Dictionary) -> Dictionary:
 	var enemy: Dictionary = actor["enemy"]
-	var art := str(Art.creature(enemy)["art"])
-	var boss: bool = enemy.get("tags", []).has("boss")
+	var art := str(actor["definition"]["art"]) if actor.has("definition") else str(Art.creature(enemy)["art"])
+	var boss: bool = actor["boss"] if actor.has("boss") else enemy.get("tags", []).has("boss")
 	if actor.has("death"):
 		var collapse := 1.1 if boss else 0.64
 		return {"row": 3, "frame": mini(5, int(float(actor["death"]) / collapse * 6.0)), "state": "death", "progress": float(actor["death"]) / death_seconds(enemy)}
 	if float(actor.get("special", 0.0)) > 0.0:
 		var progress := 1.0 - float(actor["special"]) / 0.85
 		return {"row": 2, "frame": 3 if progress < 0.24 else (4 if progress < 0.68 else 5), "state": "special", "progress": progress}
-	var windup := special_windup(enemy)
-	if boss and windup > 0.0:
-		return {"row": 2, "frame": mini(2, int(windup * 3.0)), "state": "special_windup", "progress": windup}
+	if boss:
+		var windup := special_windup(enemy)
+		if windup > 0.0:
+			return {"row": 2, "frame": mini(2, int(windup * 3.0)), "state": "special_windup", "progress": windup}
 	if float(actor.get("attack", 0.0)) > 0.0:
 		var progress := clampf(1.0 - float(actor["attack"]) / attack_seconds(enemy), 0.0, 1.0)
 		return {"row": 1, "frame": mini(5, 3 + int(progress * 3.0)), "state": "attack", "progress": progress}
