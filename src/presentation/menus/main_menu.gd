@@ -14,6 +14,7 @@ const AttackText = preload("res://src/presentation/attack_text.gd")
 const Art = preload("res://src/presentation/art/game_art.gd")
 const ElementIcon = preload("res://src/presentation/art/element_icon.gd")
 const SpellIcons = preload("res://src/presentation/art/spell_icons.gd")
+const CreatureAnimation = preload("res://src/presentation/art/creature_animation.gd")
 const UiAssets = preload("res://src/presentation/art/ui_assets.gd")
 
 var _content_panel: PanelContainer
@@ -27,6 +28,8 @@ var _stage_label: Label
 var _loadout_row: HBoxContainer
 var _loadout_error: Label
 var _research_detail_refresh: Callable
+var _research_selection: Dictionary = {}
+var _research_offsets: Dictionary = {}
 var _settings_note: Label
 
 const WEAPON_GLYPHS := {
@@ -177,9 +180,16 @@ func _show_main_navigation() -> void:
 	var briefing := Label.new()
 	briefing.name = "StageBriefing"
 	var stage := StageCatalog.describe(GameApp.content.rules, current_stage)
-	briefing.text = GameApp.text("stage.plan_stats") % [int(stage.get("enemy_count", 0)), int(stage.get("wave_count", 0)), float(stage.get("spawn_duration_ticks", 0)) / 30.0]
+	var tick_rate := int(GameApp.content.rules["simulation_tick_rate"])
+	briefing.text = GameApp.text("stage.plan_stats") % [int(stage.get("enemy_count", 0)), int(stage.get("wave_count", 0)), float(stage.get("spawn_duration_ticks", 0)) / tick_rate]
+	if not str(stage.get("formation", "")).is_empty():
+		briefing.text += "  ·  " + GameApp.text("stage.formation." + str(stage["formation"]))
+	if int(stage.get("clear_bonus_pct", 0)) > 0:
+		briefing.text += "  ·  " + GameApp.text("stage.block_bonus") % int(stage["clear_bonus_pct"])
 	briefing.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	briefing.add_theme_color_override("font_color", Color("afc9dc"))
+	briefing.add_theme_color_override("font_color", Color("d4e8fa"))
+	briefing.add_theme_color_override("font_outline_color", Color("101318"))
+	briefing.add_theme_constant_override("outline_size", 5)
 	briefing.add_theme_font_size_override("font_size", 20)
 	stack.add_child(briefing)
 	var continue_button := _button(GameApp.text("menu.continue") + "  ·  %s %02d" % [GameApp.text("common.stage"), current_stage], 76)
@@ -191,9 +201,17 @@ func _show_main_navigation() -> void:
 	var boss_stage := current_stage + posmod(-current_stage, 10)
 	var boss_hint := Label.new()
 	boss_hint.name = "NextBossHint"
-	boss_hint.text = GameApp.text("menu.next_boss") % boss_stage
+	if boss_stage <= StageCatalog.MAX_STAGE_NUMBER:
+		var boss_id := str(StageCatalog.describe(GameApp.content.rules, boss_stage).get("boss_id", ""))
+		boss_hint.text = GameApp.text("menu.next_boss") % boss_stage
+		if not boss_id.is_empty():
+			boss_hint.text += "  ·  " + GameApp.text(str(GameApp.content.find_by_id("enemies", boss_id)["name_key"]))
+	else:
+		boss_hint.visible = false
 	boss_hint.add_theme_font_size_override("font_size", 18)
-	boss_hint.add_theme_color_override("font_color", Color("e4b780"))
+	boss_hint.add_theme_color_override("font_color", Color("ffdc9f"))
+	boss_hint.add_theme_color_override("font_outline_color", Color("1c100d"))
+	boss_hint.add_theme_constant_override("outline_size", 5)
 	stack.add_child(boss_hint)
 	var navigation := GridContainer.new()
 	navigation.name = "NavigationButtons"
@@ -348,6 +366,8 @@ func _show_stage_select(page_index: int = -1, focus_stage: int = 0) -> void:
 			continue
 		var stage_id := str(stage["id"])
 		var label := "%s %02d  ·  %s" % [GameApp.text("common.stage"), number, GameApp.text(str(stage.get("name_key", "")))]
+		if not str(stage.get("formation", "")).is_empty():
+			label = "%s %02d  ·  %s" % [GameApp.text("common.stage"), number, GameApp.text("stage.formation." + str(stage["formation"]))]
 		if bool(stage.get("boss", false)):
 			label += "  " + GameApp.text("common.boss")
 			if not str(stage.get("boss_id", "")).is_empty():
@@ -360,6 +380,8 @@ func _show_stage_select(page_index: int = -1, focus_stage: int = 0) -> void:
 			label += "\n" + GameApp.text("menu.locked")
 		var reward: Dictionary = stage.get("clear_reward", {})
 		label += "\n%s %d   %s %d" % [GameApp.text("menu.coins"), int(reward.get("coins", 0)), GameApp.text("common.xp"), int(reward.get("xp", 0))]
+		if int(stage.get("clear_bonus_pct", 0)) > 0:
+			label += "  (+%d%%)" % int(stage["clear_bonus_pct"])
 		var stage_button := _button(label, 132)
 		UiAssets.decorate(stage_button, "skull" if bool(stage.get("boss", false)) else "battle", 40)
 		stage_button.name = "Stage_" + str(number)
@@ -395,18 +417,17 @@ func _show_upgrades() -> void:
 
 # The page rebuilds after every purchase, so the highlighted node and the view
 # offset must be passed back in; otherwise selection snaps to the first entry.
-func _show_research_page(page_id: String, selected_id: String = "", saved_scroll: int = 0) -> void:
+func _show_research_page(page_id: String, selected_id: String = "", saved_scroll: int = -1) -> void:
+	if selected_id.is_empty():
+		selected_id = str(_research_selection.get(page_id, ""))
+		saved_scroll = int(_research_offsets.get(page_id, -1))
 	var page_title := GameApp.text("menu.upgrades")
 	for page in GameApp.content.rules.get("research_pages", []):
 		if str(page.get("id", "")) == page_id:
 			page_title = GameApp.text(str(page.get("name_key", page_id)))
 			break
 	var stack := _new_content_stack(page_title)
-	# Research graphs use the full canvas, as in the reference screenshots.
-	var full_tree := true
-	_identity_panel.visible = false
-	if full_tree:
-		stack.add_theme_constant_override("separation", 10)
+	stack.add_theme_constant_override("separation", 10)
 	var page_tabs := HBoxContainer.new()
 	page_tabs.add_theme_constant_override("separation", 8)
 	for page in GameApp.content.rules.get("research_pages", []):
@@ -417,15 +438,11 @@ func _show_research_page(page_id: String, selected_id: String = "", saved_scroll
 		page_button.tooltip_text = GameApp.text(str(page.get("name_key", page.get("id", ""))))
 		page_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var selected_page := str(page.get("id", ""))
+		page_button.name = "ResearchTab_" + selected_page
 		page_button.disabled = selected_page == page_id
 		page_button.pressed.connect(func() -> void: _show_research_page(selected_page))
 		page_tabs.add_child(page_button)
 	stack.add_child(page_tabs)
-	# Asset purses (参考 top bar): coin and crystal pills.
-	var wallet_row := HBoxContainer.new()
-	wallet_row.visible = not full_tree
-	wallet_row.add_theme_constant_override("separation", 14)
-	stack.add_child(wallet_row)
 	if page_id == "attack":
 		var research_note := Label.new()
 		research_note.add_theme_font_size_override("font_size", 16)
@@ -438,12 +455,6 @@ func _show_research_page(page_id: String, selected_id: String = "", saved_scroll
 		if refund > 0:
 			research_note.text += "  " + GameApp.text("attack.refunded") % refund
 		stack.add_child(research_note)
-	var wallet_coins := Label.new()
-	wallet_coins.text = str(int(GameApp.profile.get("coins", 0)))
-	wallet_row.add_child(_make_asset_pill("◆", Color("ffd166"), wallet_coins))
-	var wallet_crystals := Label.new()
-	wallet_crystals.text = str(int(GameApp.profile.get("crystals", 0)))
-	wallet_row.add_child(_make_asset_pill("✦", Color("8fd3ff"), wallet_crystals))
 	var operation_error := Label.new()
 	operation_error.visible = false
 	operation_error.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -454,6 +465,8 @@ func _show_research_page(page_id: String, selected_id: String = "", saved_scroll
 	stack.add_child(scroll)
 	# Tree layout (classic research pages): prerequisite chains linked by arrows.
 	scroll.name = "ResearchScroll"
+	scroll.follow_focus = true
+	scroll.get_v_scroll_bar().value_changed.connect(func(value: float) -> void: _research_offsets[page_id] = int(value))
 	var tree := ResearchTree.new()
 	tree.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(tree)
@@ -541,8 +554,29 @@ func _show_research_page(page_id: String, selected_id: String = "", saved_scroll
 	for definition in page_definitions:
 		definitions_by_id[str(definition.get("id", ""))] = definition
 
+	# Keep these actions outside the scrolling graph and its stat comparison.
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 14)
+	stack.add_child(actions)
+	_add_back_button(actions)
+	var jump := _button(GameApp.text("research.prerequisite_jump"), 54)
+	jump.name = "ResearchPrerequisite"
+	jump.add_theme_font_size_override("font_size", 19)
+	UiAssets.decorate(jump, "research", 26)
+	jump.pressed.connect(func() -> void:
+		var target := str(jump.get_meta("target", ""))
+		if not target.is_empty():
+			tree.select(target)
+			tree.reveal_selected()
+	)
+	actions.add_child(jump)
+	if page_id in ["attack", "weapons"]:
+		actions.add_spacer(false)
+		_add_compare_button(actions, _show_research_page.bind(page_id))
+
 	var refresh_detail := func() -> void:
 		var upgrade_id := tree.selected()
+		_research_selection[page_id] = upgrade_id
 		var definition: Dictionary = definitions_by_id.get(upgrade_id, {})
 		if definition.is_empty():
 			return
@@ -555,12 +589,17 @@ func _show_research_page(page_id: String, selected_id: String = "", saved_scroll
 			effect_text = GameApp.text("upgrade.effect_next") % [current_effect, ResearchCatalog.add_scaled(0, effect_per_level, level + 1)]
 		var prerequisite_names: Array[String] = []
 		var prerequisites_met := true
+		jump.visible = false
 		for prerequisite in definition.get("prerequisites", []):
 			var prerequisite_id := str(prerequisite)
 			var required := int(definition.get("prerequisite_levels", {}).get(prerequisite_id, 1))
 			prerequisite_names.append("%s Lv.%d" % [_upgrade_display_name(prerequisite_id), required])
 			if int(upgrades.get(prerequisite_id, 0)) < required:
 				prerequisites_met = false
+				if not jump.visible and definitions_by_id.has(prerequisite_id):
+					jump.text = "%s  ·  %s" % [GameApp.text("research.prerequisite_jump"), prerequisite_names.back()]
+					jump.set_meta("target", prerequisite_id)
+					jump.visible = true
 		var prerequisite_text := GameApp.text("upgrade.none") if prerequisite_names.is_empty() else ", ".join(prerequisite_names)
 		var limit_text := "∞" if ResearchCatalog.is_endless(definition) else str(int(definition.get("max_level", 0)))
 		detail_name.text = "%s   %s%s / %s" % [GameApp.text(str(definition.get("name_key", upgrade_id))), GameApp.text("common.level"), ResearchText.compact(level), limit_text]
@@ -606,7 +645,8 @@ func _show_research_page(page_id: String, selected_id: String = "", saved_scroll
 		detail_body.add_theme_font_size_override("font_size", 17 if not skill_ref.is_empty() else 18)
 		if not skill_ref.is_empty():
 			var current := SkillCatalog.effective(GameApp.content.rules, GameApp.profile, skill_ref)
-			var next_profile: Dictionary = GameApp.profile.duplicate(true)
+			var next_profile: Dictionary = GameApp.profile.duplicate()
+			next_profile["upgrades"] = GameApp.profile.get("upgrades", {}).duplicate()
 			next_profile["upgrades"][upgrade_id] = level + 1 if can_upgrade else level
 			var next := SkillCatalog.effective(GameApp.content.rules, next_profile, skill_ref)
 			var rate := int(GameApp.content.rules.get("simulation_tick_rate", 30))
@@ -672,13 +712,15 @@ func _show_research_page(page_id: String, selected_id: String = "", saved_scroll
 		_show_research_page(page_id, upgrade_id, scroll.scroll_vertical)
 	)
 	tree.build(page_definitions, upgrades, {"coins": int(GameApp.profile.get("coins", 0)), "crystals": int(GameApp.profile.get("crystals", 0))}, selected_id)
-	refresh_detail.call()
-	_add_back_button(stack)
-	if saved_scroll > 0:
-		# Layout must run once before the scrollbar range exists to clamp into.
+	if not selected_id.is_empty():
+		# Let the graph and detail panel settle before restoring a tab or
+		# revealing a node targeted by the loadout or comparison screen.
 		await get_tree().process_frame
-		if is_instance_valid(scroll):
-			scroll.scroll_vertical = saved_scroll
+		if is_instance_valid(scroll) and scroll.is_inside_tree() and tree.selected() == selected_id:
+			if saved_scroll >= 0:
+				scroll.scroll_vertical = saved_scroll
+			else:
+				tree.reveal_selected()
 
 
 # One-line effective stats for the loadout icon tooltips.
@@ -686,7 +728,7 @@ func _weapon_summary(definition: Dictionary) -> String:
 	var stats := AttackCatalog.effective(GameApp.content.rules, GameApp.profile, definition)
 	return "%s %d  ·  %s %.2f/s  ·  %s %d  ·  %s %d" % [
 		GameApp.text("weapon.damage"), int(stats["damage"]),
-		GameApp.text("weapon.fire_rate"), _weapon_effective_fire_rate(definition),
+		GameApp.text("weapon.fire_rate"), float(GameApp.content.rules.get("simulation_tick_rate", 30)) / maxi(1, int(stats["interval_ticks"])),
 		GameApp.text("weapon.projectiles"), int(stats["projectile_count"]),
 		GameApp.text("weapon.pierce"), int(stats["pierce"])
 	]
@@ -1111,21 +1153,178 @@ func _add_admin_amount_row(panel: VBoxContainer, label_key: String, current: int
 	return edit
 
 
-func _show_tutorial() -> void:
+func _add_compare_button(row: BoxContainer, destination: Callable) -> void:
+	var compare := _button(GameApp.text("research.compare"), 54)
+	compare.name = "CompareBows"
+	compare.icon = Art.texture(str(GameApp.profile.get("current_weapon_id", "basic_bow")))
+	compare.expand_icon = true
+	compare.add_theme_constant_override("icon_max_width", 38)
+	compare.add_theme_constant_override("h_separation", 12)
+	compare.pressed.connect(_show_bow_comparison.bind(destination))
+	row.add_child(compare)
+
+
+func _guide_label(parent: Control, text: String, font_size: int, color: Color = Color("edece1")) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	parent.add_child(label)
+	return label
+
+
+func _guide_scroll(stack: VBoxContainer, node_name: String) -> VBoxContainer:
+	var scroll := ScrollContainer.new()
+	scroll.name = node_name
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	stack.add_child(scroll)
+	var rows := VBoxContainer.new()
+	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rows.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rows.add_theme_constant_override("separation", 8)
+	scroll.add_child(rows)
+	return rows
+
+
+func _comparison_cell(row: HBoxContainer, text: String, width: int, color: Color) -> Label:
+	var cell := _guide_label(row, text, 18, color)
+	if width > 0:
+		cell.custom_minimum_size.x = width
+		cell.size_flags_horizontal = Control.SIZE_FILL
+		cell.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return cell
+
+
+func _show_bow_comparison(destination: Callable = Callable()) -> void:
+	var stack := _new_content_stack(GameApp.text("research.compare"))
+	stack.add_theme_constant_override("separation", 10)
+	var filters := HBoxContainer.new()
+	filters.add_theme_constant_override("separation", 10)
+	stack.add_child(filters)
+	var lead := _guide_label(filters, GameApp.text("bows.choose"), 20, Color("dcc28b"))
+	lead.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	lead.autowrap_mode = TextServer.AUTOWRAP_OFF
+	var advice := _guide_label(stack, "", 20, Color("f0d699"))
+	advice.name = "BowAdvice"
+	# Keep the headings above the scroll area, aligned to the compact rows.
+	var header := HBoxContainer.new()
+	header.name = "BowColumnHeadings"
+	header.add_theme_constant_override("separation", 10)
+	stack.add_child(header)
+	var gold := Color("dcc28b")
+	_comparison_cell(header, "", 10 + 60 + 10 + 172, gold)
+	for column in [["bows.per_bolt", 150], ["bows.volley", 76], ["bows.rate", 120], ["bows.pierce", 84], ["bows.trait", 0]]:
+		_comparison_cell(header, GameApp.text(column[0]), column[1], gold)
+	var rows := _guide_scroll(stack, "BowComparison")
+	rows.add_theme_constant_override("separation", 6)
+	var panels := {}
+	var actions := {}
+	var scenarios := {}
+	var names := {}
+	var choose := func(id: String) -> void:
+		advice.text = "%s  ·  %s" % [names[id], GameApp.text("bows.advice." + id)]
+		for key in panels:
+			var selected: bool = key == id
+			var style := UiTheme.inset(Color("313322") if selected else Color("151f1dcf"), 6)
+			style.content_margin_left = 10
+			style.content_margin_right = 10
+			style.border_color = Color("dcb967") if selected else Color("47524a")
+			panels[key].add_theme_stylebox_override("panel", style)
+			scenarios[key].set_pressed_no_signal(selected)
+		if is_instance_valid(rows) and rows.is_inside_tree():
+			(rows.get_parent() as ScrollContainer).ensure_control_visible(panels[id])
+	var tick_rate := int(GameApp.content.rules.get("simulation_tick_rate", 30))
+	var unlocked: Array = GameApp.profile.get("unlocked_weapons", [])
+	for definition in GameApp.content.rules.get("weapons", []):
+		var id := str(definition["id"])
+		names[id] = GameApp.text(str(definition["name_key"]))
+		var filter := _button(GameApp.text("bows.situation." + id), 52)
+		filter.name = "Matchup_" + id
+		filter.toggle_mode = true
+		filter.add_theme_font_size_override("font_size", 19)
+		filter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		filter.pressed.connect(choose.bind(id))
+		filters.add_child(filter)
+		scenarios[id] = filter
+		var panel := PanelContainer.new()
+		panel.name = "BowRow_" + id
+		panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		panels[id] = panel
+		rows.add_child(panel)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		panel.add_child(row)
+		var illustration := TextureRect.new()
+		illustration.custom_minimum_size = Vector2(60, 50)
+		illustration.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		illustration.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		illustration.texture = Art.texture(id)
+		row.add_child(illustration)
+		var stats := AttackCatalog.effective(GameApp.content.rules, GameApp.profile, definition)
+		var interval := maxi(1, int(stats["interval_ticks"]))
+		_comparison_cell(row, names[id], 172, gold)
+		_comparison_cell(row, str(stats["damage"]), 150, Color("f0e3c5")).name = "BowDamage_" + id
+		_comparison_cell(row, str(stats["projectile_count"]), 76, Color.WHITE)
+		var rate := _comparison_cell(row, "%.2f" % (float(tick_rate) / interval), 120, Color.WHITE)
+		rate.tooltip_text = GameApp.text("bows.interval") % interval
+		_comparison_cell(row, str(stats["pierce"]), 84, Color.WHITE)
+		_comparison_cell(row, ResearchText.bow_trait(stats, GameApp.text), 0, Color("b2d3d4")).name = "BowTrait_" + id
+		var action := _button("", 52)
+		action.name = "BowAction_" + id
+		action.custom_minimum_size.x = 150
+		action.add_theme_font_size_override("font_size", 18)
+		action.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		if unlocked.has(id):
+			action.pressed.connect(_equip_weapon.bind(id))
+		else:
+			action.pressed.connect(_show_research_page.bind("weapons", "unlock_" + id))
+		actions[id] = action
+		row.add_child(action)
+	_research_detail_refresh = func() -> void:
+		var equipped := str(GameApp.profile.get("current_weapon_id", "basic_bow"))
+		for id in actions:
+			actions[id].disabled = id == equipped
+			actions[id].text = GameApp.text("menu.selected" if id == equipped else ("research.equip" if unlocked.has(id) else "bows.unlock"))
+	_research_detail_refresh.call()
+	choose.call(str(GameApp.profile.get("current_weapon_id", "basic_bow")))
+	_guide_label(stack, GameApp.text("bows.unlocked_hint"), 17, Color("afc9dc"))
+	_add_back_button(stack, destination)
+
+
+func _show_tutorial(section: String = "controls") -> void:
 	var stack := _new_content_stack(GameApp.text("tutorial.title"))
-	var glyphs := HBoxContainer.new()
-	glyphs.alignment = BoxContainer.ALIGNMENT_CENTER
-	glyphs.add_theme_constant_override("separation", 24)
-	for key in ["battle", "health", "mana", "tower"]:
-		glyphs.add_child(UiAssets.image(key, 72))
-	stack.add_child(glyphs)
-	var body := Label.new()
-	body.text = GameApp.text("tutorial.body")
-	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.add_theme_font_size_override("font_size", 24)
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	stack.add_child(body)
+	stack.add_theme_constant_override("separation", 10)
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 12)
+	stack.add_child(tabs)
+	for key in ["controls", "control", "bosses"]:
+		var tab := _button(GameApp.text("guide." + key), 56)
+		tab.name = "GuideTab_" + key
+		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tab.disabled = key == section
+		tab.pressed.connect(_show_tutorial.bind(key))
+		tabs.add_child(tab)
+	_add_compare_button(tabs, _show_tutorial.bind(section))
+	var body := _guide_scroll(stack, "GuideScroll")
+	match section:
+		"controls":
+			_guide_entry(body, UiAssets.icon("battle"), "settings.auto_fire", "guide.basics.aim")
+			_guide_entry(body, UiAssets.icon("mana"), "research.magic", "guide.basics.spells")
+			_guide_entry(body, UiAssets.icon("research"), "menu.upgrades", "guide.basics.research")
+		"control":
+			for element in ["fire", "ice", "lightning"]:
+				_guide_entry(body, SpellIcons.texture(element, 1), "skill." + element, "guide.control." + element)
+		"bosses":
+			_guide_label(body, GameApp.text("guide.bosses.intro"), 20, Color("f0d699"))
+			for boss in [["dragon", "enemy.boss"], ["giant", "enemy.frost_boss"], ["matron", "enemy.storm_boss"]]:
+				_guide_entry(body, CreatureAnimation.cell(boss[0], 0, 0), boss[1], "guide.bosses." + boss[0])
 	var save_error := Label.new()
+	save_error.visible = false
 	save_error.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	save_error.add_theme_color_override("font_color", Color("ff8d7a"))
 	stack.add_child(save_error)
@@ -1136,11 +1335,41 @@ func _show_tutorial() -> void:
 		var save_result := GameApp.complete_tutorial()
 		if not bool(save_result.get("ok", false)):
 			save_error.text = GameApp.text("feedback.save_failed")
+			save_error.visible = true
 			return
 		GameApp.start_stage("stage_001", 1001)
 	)
-	stack.add_child(training)
-	_add_back_button(stack)
+	var footer := HBoxContainer.new()
+	footer.add_theme_constant_override("separation", 24)
+	stack.add_child(footer)
+	_add_back_button(footer)
+	footer.add_spacer(false)
+	training.name = "GuideStart"
+	training.custom_minimum_size.x = 360
+	footer.add_child(training)
+
+
+func _guide_entry(parent: VBoxContainer, texture: Texture2D, title_key: String, body_key: String) -> void:
+	var panel := PanelContainer.new()
+	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	panel.add_theme_stylebox_override("panel", UiTheme.inset(Color("151f1dcf"), 9))
+	parent.add_child(panel)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 20)
+	panel.add_child(row)
+	var icon := TextureRect.new()
+	icon.custom_minimum_size = Vector2(100, 74)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.texture = texture
+	row.add_child(icon)
+	var copy := VBoxContainer.new()
+	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	copy.alignment = BoxContainer.ALIGNMENT_CENTER
+	copy.add_theme_constant_override("separation", 4)
+	row.add_child(copy)
+	_guide_label(copy, GameApp.text(title_key), 23, Color("dcc28b"))
+	_guide_label(copy, GameApp.text(body_key), 19).name = "GuideText_" + body_key.get_slice(".", 2)
 
 
 func _new_content_stack(title_text: String) -> VBoxContainer:
@@ -1167,12 +1396,12 @@ func _clear_content() -> void:
 		child.queue_free()
 
 
-func _add_back_button(stack: VBoxContainer) -> void:
+func _add_back_button(stack: BoxContainer, destination: Callable = Callable()) -> void:
 	var back := _button(GameApp.text("menu.back"), 54)
 	UiAssets.decorate(back, "back", 24)
 	back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	back.custom_minimum_size.x = 180
-	back.pressed.connect(_show_main_navigation)
+	back.pressed.connect(destination if destination.is_valid() else _show_main_navigation)
 	stack.add_child(back)
 
 
@@ -1242,6 +1471,11 @@ func _refresh_header() -> void:
 	_xp_bar.max_value = maxi(1, int(progress.get("needed", 1)))
 	_xp_bar.value = int(progress.get("into_level", 0))
 	_xp_bar.tooltip_text = "%d / %d %s" % [int(progress.get("into_level", 0)), int(progress.get("needed", 1)), GameApp.text("common.xp")]
+	if progress["level"] == Progression.MAX_LEVEL:
+		if int(progress["rank"]) > 0:
+			_xp_label.text = GameApp.text("status.veteran") % ResearchText.compact(int(progress["rank"]))
+		_xp_bar.tooltip_text += "\n" + GameApp.text("status.veteran_xp") % str(progress["needed"])
+	_xp_label.tooltip_text = _xp_bar.tooltip_text
 	_rebuild_loadout()
 
 
@@ -1299,7 +1533,7 @@ func _rebuild_loadout() -> void:
 			else:
 				bow_menu.add_item("%s  ·  %s" % [weapon_name, GameApp.text("menu.locked")], item_index)
 			index_by_item[item_index] = "unlock_" + weapon_id
-		bow_menu.set_item_tooltip(item_index, weapon_name + "  ·  " + _weapon_summary(definition))
+		bow_menu.set_item_tooltip(item_index, weapon_name + "  ·  " + _weapon_summary(definition) + "\n" + ResearchText.bow_trait(definition, GameApp.text))
 		bow_menu.set_item_icon(item_index, Art.texture(weapon_id))
 		bow_menu.set_item_icon_max_width(item_index, 42)
 		item_index += 1

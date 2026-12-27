@@ -38,4 +38,8 @@ static func level_progress(rules: Dictionary, xp: int) -> Dictionary:
 	while level < MAX_LEVEL and remaining >= xp_to_next(rules, level):
 		remaining -= xp_to_next(rules, level)
 		level += 1
-	return {"level": level, "into_level": remaining, "needed": xp_to_next(rules, level)}
+	var needed := xp_to_next(rules, level)
+	# Rank is cosmetic and derived from existing XP, including legacy overflow.
+	# This also keeps the progress bar meaningful after reaching level 99.
+	var rank := remaining / needed if level == MAX_LEVEL else 0
+	return {"level": level, "into_level": remaining % needed, "needed": needed, "rank": rank}

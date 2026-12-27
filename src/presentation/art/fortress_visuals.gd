@@ -4,16 +4,28 @@ extends RefCounted
 const Art = preload("res://src/presentation/art/game_art.gd")
 const Castle = preload("res://src/presentation/art/castle_view.gd")
 const Spell = preload("res://src/presentation/art/spell_visuals.gd")
+const Bolt = preload("res://src/presentation/art/bolt_visuals.gd")
 const LAVA_UV := Rect2(0.0, 0.5, 0.5, 0.5)
 const CHIPS_UV := Rect2(0.5, 0.5, 0.5, 0.5)
 # Source-space outlines separate the original upper assembly and pedestal.
 # Unlike a rectangular crop, this excludes the old hinge/tower without cutting
 # through the lower bowstring. UVs still sample the untouched imported PNG.
-const UPPER_OUTLINE := [Vector2(100, 0), Vector2(1448, 0), Vector2(1448, 600), Vector2(870, 600), Vector2(770, 500), Vector2(720, 450), Vector2(636, 394), Vector2(568, 403), Vector2(535, 425), Vector2(455, 439), Vector2(300, 447), Vector2(266, 477), Vector2(147, 477), Vector2(100, 415)]
+# Cut around the painted cyan bolt and strings so the rail is actually empty
+# between release and loading. Both limbs rotate about their inlaid sockets.
+const UPPER_OUTLINE := [Vector2(100, 190), Vector2(490, 190), Vector2(608, 235), Vector2(646, 269), Vector2(634, 332), Vector2(756, 320), Vector2(781, 314), Vector2(1098, 298), Vector2(1150, 304), Vector2(1154, 375), Vector2(966, 363), Vector2(804, 385), Vector2(777, 403), Vector2(760, 395), Vector2(705, 378), Vector2(636, 394), Vector2(568, 403), Vector2(535, 425), Vector2(455, 439), Vector2(300, 447), Vector2(266, 477), Vector2(147, 477), Vector2(100, 415)]
+const TOP_LIMB := [Vector2(698, 0), Vector2(1160, 0), Vector2(1151, 242), Vector2(1060, 235), Vector2(939, 235), Vector2(795, 145), Vector2(726, 136), Vector2(705, 95)]
+const BOTTOM_LIMB := [Vector2(960, 343), Vector2(1110, 357), Vector2(1156, 318), Vector2(1180, 445), Vector2(980, 583), Vector2(909, 586), Vector2(891, 515), Vector2(925, 469), Vector2(943, 448)]
+const SOCKETS := [Vector2(1071, 228), Vector2(1088, 365)]
+const NOCKS := [Vector2(722, 96), Vector2(901, 501)]
+# Follow bends in the painted lava channel. Leave the bow rail and the
+# lower health/mana area clear, even at the smallest viewport.
+const FROST_PATCHES := [Vector2(393, 155), Vector2(363, 240), Vector2(388, 317), Vector2(372, 425),
+	Vector2(418, 494), Vector2(391, 644), Vector2(416, 728), Vector2(399, 809), Vector2(389, 894)]
 const BASE_OUTLINE := [Vector2(516, 519), Vector2(730, 519), Vector2(763, 553), Vector2(789, 676), Vector2(728, 693), Vector2(530, 693), Vector2(476, 677), Vector2(493, 560)]
 const BASE_FOOT_SOURCE := Vector2(635, 693)
 static var _upper_mesh: ArrayMesh
 static var _base_mesh: ArrayMesh
+static var _limbs: Array[ArrayMesh] = []
 
 
 static func terrain(canvas: CanvasItem, moat: bool, clock: float, detail: float) -> void:
@@ -47,27 +59,72 @@ static func tower(canvas: CanvasItem, clock: float, flash: float, detail: float)
 			canvas.draw_line(orbit, orbit + Vector2(0, -2), Color(0.65, 0.9, 1, 0.2 + flash * 0.35), 1.2, true)
 
 
-static func ballista(canvas: CanvasItem, angle: float, recoil: float) -> void:
+static func frozen_defenses(canvas: CanvasItem, moat: bool, tower_active: bool, remaining: int) -> void:
+	# The last few ticks thin the ice just before the defenses reactivate.
+	var opacity := clampf(float(remaining) / 9.0, 0.0, 1.0)
+	if tower_active:
+		for point in Castle.crystal_origins():
+			Spell._sprite(canvas, "ice", 1, point + Vector2(0, 34), Vector2(105, 127), Vector2(0.5, 0.90), opacity * 0.92)
+	if moat:
+		for i in range(FROST_PATCHES.size()):
+			var center: Vector2 = FROST_PATCHES[i]
+			var tilt := 0.32 * sin(i * 2.8)
+			Spell._sprite(canvas, "ice", 2, center, Vector2(138, 155), Vector2(0.5, 0.5), opacity * 0.6, tilt)
+			if i in [1, 3, 6, 7]:
+				Spell._sprite(canvas, "ice", 1, center + Vector2(12, 23), Vector2(72, 98) * (1.0 + tilt), Vector2(0.5, 0.9), opacity * 0.88, -tilt)
+
+
+static func ballista(canvas: CanvasItem, angle: float, recoil: float, weapon: String = "basic_bow", rail_clear: bool = true) -> void:
 	prepare_ballista()
 	var axis := Vector2.RIGHT.rotated(angle)
-	var pivot := Castle.BOW_ORIGIN - axis * recoil * 6.0
+	var cycle := 1.0 - recoil
+	var kick := (0.5 + 0.5 * smoothstep(0.0, 0.15, cycle)) * (1.0 - smoothstep(0.15, 0.62, cycle))
+	var pivot := Castle.BOW_ORIGIN - axis * kick * 7.0
 	var rotation := angle - Castle.BOW_RAIL_ANGLE
 	var scale := Vector2.ONE * Castle.BOW_SCALE
 	var part := Art.texture("ballista")
+	var tint := Color(0.73, 0.84, 0.86)
+	var accent: Color = Bolt.COLORS.get(weapon, Bolt.COLORS["basic_bow"])
+	var stock := Transform2D(rotation, scale, 0, pivot)
+	var slack := 1.0 - smoothstep(0.16, 0.84, cycle)
+	var catch := pivot + axis * (slack * 39.0 - 5.0)
 	# The foot is fixed at the painted platform for every aim/recoil state.
-	canvas.draw_mesh(_base_mesh, part, Transform2D(0, scale, 0, Castle.MOUNT_POSITION), Color(0.73, 0.84, 0.86))
-	# Rigid translation preserves the metal bow's proportions during a shot.
+	canvas.draw_mesh(_base_mesh, part, Transform2D(0, scale, 0, Castle.MOUNT_POSITION), tint)
+	for index in range(2):
+		var joint: Vector2 = stock * (SOCKETS[index] - Castle.BOW_RAIL_SOURCE)
+		var swing := (0.15 if index == 0 else -0.15) * slack
+		var limb := Transform2D(rotation + swing, scale, 0, joint)
+		var nock: Vector2 = limb * (NOCKS[index] - SOCKETS[index])
+		canvas.draw_line(nock, catch, Color("132335"), 4.2, true)
+		canvas.draw_line(nock, catch, accent.lightened(0.25), 1.8, true)
+		canvas.draw_mesh(_limbs[index], part, limb, tint)
 	canvas.draw_mesh(_upper_mesh, part, Transform2D(rotation, scale, 0, pivot + Vector2(2, 3)), Color(0.015, 0.025, 0.04, 0.22))
-	canvas.draw_mesh(_upper_mesh, part, Transform2D(rotation, scale, 0, pivot), Color(0.73, 0.84, 0.86))
-	# The original upper assembly includes its nocked bolt; do not add another.
-	if recoil > 0.35:
-		Art.draw_sprite(canvas, Spell.cell("lightning", 1), pivot + axis * 115, Vector2(27, 20), angle, Color(0.6, 0.85, 1, (recoil - 0.35) * 0.5))
+	canvas.draw_mesh(_upper_mesh, part, stock, tint)
+	var rail_end := pivot + axis * 91
+	canvas.draw_line(pivot, rail_end, Color("171a20"), 12.0, true)
+	canvas.draw_line(pivot, rail_end, Color("465364"), 7.0, true)
+	canvas.draw_line(pivot, rail_end, Color("17191e"), 3.0, true)
+	var normal := axis.orthogonal()
+	canvas.draw_line(catch - normal * 5, catch + normal * 5, Color("bbc3bc"), 4.0, true)
+	var loading := smoothstep(0.5, 0.87, cycle)
+	if loading > 0 and rail_clear:
+		Bolt.draw_at_tip(canvas, weapon, pivot + axis * (107.0 + loading * 18.0), angle, 1.55, loading)
+	for offset in [30.0, 76.0]:
+		var band: Vector2 = pivot + axis * offset
+		canvas.draw_line(band - normal * 7, band + normal * 7, Color("101921"), 5.2, true)
+		canvas.draw_line(band - normal * 6, band + normal * 6, Color("859bb0"), 3.1, true)
+		canvas.draw_line(band - normal * 4, band, Color("cbdce3"), 2.0, true)
+	if cycle < 0.30:
+		var flash := 1.0 - cycle / 0.30
+		canvas.draw_line(rail_end, rail_end + axis * 33 * flash, Color(accent, flash * 0.8), 3.0, true)
 
 
 static func prepare_ballista() -> void:
 	if _upper_mesh == null:
 		_upper_mesh = _source_mesh(PackedVector2Array(UPPER_OUTLINE), Castle.BOW_RAIL_SOURCE)
 		_base_mesh = _source_mesh(PackedVector2Array(BASE_OUTLINE), BASE_FOOT_SOURCE)
+		_limbs.append(_source_mesh(PackedVector2Array(TOP_LIMB), SOCKETS[0]))
+		_limbs.append(_source_mesh(PackedVector2Array(BOTTOM_LIMB), SOCKETS[1]))
 
 
 static func _source_mesh(outline: PackedVector2Array, origin: Vector2) -> ArrayMesh:

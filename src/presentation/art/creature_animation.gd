@@ -100,10 +100,12 @@ static func attack_seconds(enemy: Dictionary) -> float:
 
 
 static func special_windup(enemy: Dictionary) -> float:
-	var interval := int(enemy.get("special_interval_ticks", 0))
-	if interval <= 0:
+	var remaining := int(enemy.get("aftershock_ticks", 0))
+	if remaining <= 0:
+		remaining = int(enemy.get("special_interval_ticks", 0)) - int(enemy.get("special_counter", 0))
+	if remaining <= 0 or remaining > 30 or int(enemy.get("stun_ticks", 0)) > 0:
 		return 0.0
-	return clampf(1.0 - float(interval - int(enemy.get("special_counter", 0))) / 30.0, 0.0, 1.0)
+	return maxf(0.001, float(30 - remaining) / 30.0)
 
 
 static func pose(actor: Dictionary) -> Dictionary:
@@ -114,7 +116,7 @@ static func pose(actor: Dictionary) -> Dictionary:
 		var collapse := 1.1 if boss else 0.64
 		return {"row": 3, "frame": mini(5, int(float(actor["death"]) / collapse * 6.0)), "state": "death", "progress": float(actor["death"]) / death_seconds(enemy)}
 	if float(actor.get("special", 0.0)) > 0.0:
-		var progress := 1.0 - float(actor["special"]) / 0.85
+		var progress := 1.0 - float(actor["special"]) / float(actor.get("release_seconds", 0.85))
 		return {"row": 2, "frame": 3 if progress < 0.24 else (4 if progress < 0.68 else 5), "state": "special", "progress": progress}
 	if boss:
 		var windup := special_windup(enemy)
@@ -124,12 +126,13 @@ static func pose(actor: Dictionary) -> Dictionary:
 		var progress := clampf(1.0 - float(actor["attack"]) / attack_seconds(enemy), 0.0, 1.0)
 		return {"row": 1, "frame": mini(5, 3 + int(progress * 3.0)), "state": "attack", "progress": progress}
 	var moving := int(enemy["x_milli"]) > int(enemy.get("attack_x_milli", 350000))
-	var anticipation_ticks := mini(10, int(enemy.get("attack_interval_ticks", 25)) / 2)
-	var cooldown := int(enemy.get("attack_cooldown", 25))
-	if not moving and cooldown <= anticipation_ticks:
-		var progress := clampf(1.0 - float(cooldown) / maxf(1.0, anticipation_ticks), 0, 1)
-		return {"row": 1, "frame": mini(2, int(progress * 3.0)), "state": "attack_windup", "progress": progress}
+	if not moving:
+		var anticipation_ticks := mini(10, int(enemy.get("attack_interval_ticks", 25)) / 2)
+		var cooldown := int(enemy.get("attack_cooldown", 25))
+		if cooldown <= anticipation_ticks:
+			var progress := clampf(1.0 - float(cooldown) / maxf(1.0, anticipation_ticks), 0, 1)
+			return {"row": 1, "frame": mini(2, int(progress * 3.0)), "state": "attack_windup", "progress": progress}
 	if not boss and float(actor.get("hurt", 0.0)) > 0.0:
 		return {"row": 2, "frame": mini(5, int((1.0 - float(actor["hurt"]) / 0.24) * 6.0)), "state": "hurt", "progress": 0.0}
-	var frame := posmod(int(float(actor["clock"]) * float(SETTINGS[art]["fps"])), 6) if moving or art == "bat" else 0
-	return {"row": 0, "frame": frame, "state": "walk" if moving else "idle", "progress": fposmod(float(actor["clock"]) * float(SETTINGS[art]["fps"]), 6.0) / 6.0}
+	var phase := fposmod(float(actor["clock"]) * float(SETTINGS[art]["fps"]), 6.0)
+	return {"row": 0, "frame": int(phase) if moving or art == "bat" else 0, "state": "walk" if moving else "idle", "progress": phase / 6.0}

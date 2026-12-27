@@ -216,6 +216,7 @@ func _build_boss_banner() -> void:
 	_boss_panel.add_child(stack)
 	_boss_name = _label("", 23, Color("f3b1a0"))
 	_boss_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_boss_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	stack.add_child(_boss_name)
 	_boss_bar = _meter(Color("ab494d"), 18)
 	stack.add_child(_boss_bar)
@@ -390,18 +391,45 @@ func _update_boss_bar(snapshot: Dictionary) -> void:
 			break
 	_boss_panel.visible = not boss.is_empty()
 	if not boss.is_empty():
-		var title := GameApp.text(str(boss.get("name_key", "enemy.boss")))
-		var remaining := int(boss.get("special_interval_ticks", 0)) - int(boss.get("special_counter", 0))
-		var rate := float(GameApp.content.rules.get("simulation_tick_rate", 30))
-		var warning := remaining > 0 and remaining <= rate and int(boss.get("stun_ticks", 0)) <= 0 and int(boss.get("freeze_ticks", 0)) <= 0
-		if warning:
-			var frost := str(boss.get("special", "")) == "frost_nova"
-			title += "   ·   " + GameApp.text("hud.freeze_warning" if frost else "hud.wall_warning") % (ceilf(10.0 * remaining / rate) / 10.0)
-		if _boss_name.text != title:
-			_boss_name.text = title
-			_boss_name.add_theme_color_override("font_color", Color("ffe08c") if warning else Color("f3b1a0"))
 		_boss_bar.max_value = int(boss.get("max_hp", 1))
 		_boss_bar.value = int(boss.get("hp", 0))
+		_refresh_boss_title(boss, snapshot.get("defenses", EMPTY_DATA))
+
+
+func _refresh_boss_title(boss: Dictionary, defenses: Dictionary) -> void:
+	var name_key := str(boss.get("name_key", "enemy.boss"))
+	var phase := int(boss.get("boss_phase", 1))
+	var remaining := int(boss.get("special_interval_ticks", 0)) - int(boss.get("special_counter", 0))
+	var rate := maxi(1, int(GameApp.content.rules.get("simulation_tick_rate", 30)))
+	var echo := int(boss.get("aftershock_ticks", 0))
+	var frozen := int(defenses.get("freeze_remaining_ticks", 0))
+	var warning_key := ""
+	if frozen > 0 and (int(defenses.get("lava_moat_level", 0)) > 0 or int(defenses.get("magic_tower_level", 0)) > 0):
+		remaining = frozen
+		warning_key = "hud.defense_frozen"
+	elif int(boss.get("stun_ticks", 0)) <= 0 and int(boss.get("freeze_ticks", 0)) <= 0:
+		if echo > 0:
+			remaining = echo
+			warning_key = "hud.aftershock_warning"
+		elif remaining > 0 and remaining <= rate:
+			match str(boss.get("special", "")):
+				"frost_nova": warning_key = "hud.freeze_warning"
+				"war_cry": warning_key = "hud.haste_warning" if phase == 2 else "hud.wall_warning"
+				_: warning_key = "hud.wall_warning"
+	var tenths := ceili(10.0 * remaining / rate) if not warning_key.is_empty() else 0
+	if _last_labels.get("boss") == name_key and _last_labels.get("phase") == phase and _last_labels.get("warning") == warning_key and _last_labels.get("tenths") == tenths:
+		return
+	_last_labels["boss"] = name_key
+	_last_labels["phase"] = phase
+	_last_labels["warning"] = warning_key
+	_last_labels["tenths"] = tenths
+	var title := GameApp.text(name_key) + ("  Ⅱ" if phase == 2 else "  Ⅰ")
+	var color := Color("ffad7d") if phase == 2 else Color("f3b1a0")
+	if tenths > 0:
+		title += "   ·   " + GameApp.text(warning_key) % (tenths / 10.0)
+		color = Color("9cdeff") if warning_key == "hud.defense_frozen" else Color("ffe08c")
+	_boss_name.text = title
+	_boss_name.add_theme_color_override("font_color", color)
 
 
 static func _label(value: String, font_size: int, color: Color) -> Label:

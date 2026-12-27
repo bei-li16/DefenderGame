@@ -1,5 +1,5 @@
 AEGIS OF EMBER / 余烬守望
-Version 1.8.4-windows - Windows x86_64
+Version 1.9.0-windows - Windows x86_64
 
 An offline, single-player castle defense game. No account, server, payment,
 telemetry, or mandatory network connection is used.
@@ -17,7 +17,13 @@ Do not place an older DefenderGame.pck beside the new executable.
 升级前关闭游戏并备份 savedata，再将存档复制到新版本的解压目录。
 请勿将旧 DefenderGame.pck 放入新目录。此版本未进行数字签名。
 
-VERSION 1.8.4 / 本版更新（config14 / schema6）
+VERSION 1.9.0 / 本版更新（config15 / schema6）
+Compare bow traits in research. Watch for new boss combos at half health.
+From stage 31, inspect the enemy formation and clear bonus before battle.
+研究页可比较四弓特性。首领半血后会发动连招，雷系法术可打断施法。
+从第 31 关起可预览敌阵和通关加成。等级达到 99 后继续积累精英阶位。
+
+VERSION 1.8.4 / 更新记录（config14 / schema6）
 Honor descriptions now use live milestones. First clears credit crystals
 before honors. Saves recover from a lone backup. Combat reuses geometry,
 preloads enemies by stage and reduces idle processing while paused.
@@ -30,7 +36,7 @@ how to select, cast or cancel a spell. Hints adapt to UI scale and language.
 主菜单新增三系法术效果与阶位提示。战斗中，未选法术时显示快捷键，
 选中后显示拖动施法与取消操作。中英文提示适配界面缩放，兼容原有存档。
 
-VERSION 1.8.2 / 上一版更新（config14 / schema6）
+VERSION 1.8.2 / 更新记录（config14 / schema6）
 Agility now improves every Phantom Bow level. Burn effects expire correctly.
 Piercing shots register multiple contacts. Boss warnings and damage labels
 stay visible in crowded battles. Portable saves remain compatible.

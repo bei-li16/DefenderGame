@@ -39,8 +39,16 @@ func sync(enemies: Array) -> void:
 			local["tags"] = tags.duplicate()
 			actor["definition"] = Art.creature(enemy)
 			actor["boss"] = tags.has("boss")
+			var art := str(actor["definition"]["art"])
+			var settings: Dictionary = Motion.SETTINGS[art]
+			# Bat wings rise above the torso. Keep its bar tied to the body.
+			var height := 0.62 if art == "bat" else 0.85
+			actor["bar_offset"] = float(settings["floor"]) - float(settings["size"]) * height - 8.0
 		if actor["boss"]:
 			_bosses.append(actor)
+			local["boss_phase"] = enemy.get("boss_phase", 1)
+			local["aftershock_ticks"] = enemy.get("aftershock_ticks", 0)
+		local["haste_ticks"] = enemy.get("haste_ticks", 0)
 		local["x_milli"] = enemy.x_milli
 		local["y_milli"] = enemy.y_milli
 		local["attack_x_milli"] = enemy.get("attack_x_milli", 350000)
@@ -67,17 +75,27 @@ func event(value: Dictionary) -> void:
 	var actor: Dictionary = actors[id]
 	match str(value.get("type", "")):
 		"damage", "hit":
+			var source := str(value.get("source", "arrow"))
+			actor["damage_source"] = source
+			if source == "poison" or source == "burn":
+				return
+			if value.get("type") == "hit":
+				actor["impact"] = Vector2(float(value.get("vx_milli", 1)), float(value.get("vy_milli", 0))).normalized()
+				actor["power"] = value.get("power", false)
 			actor["flash"] = 0.09
 			# Rapid arrows must not pin the actor in hurt frame zero.
 			if float(actor["hurt"]) <= 0.0:
 				actor["hurt"] = 0.24
-			actor["damage_source"] = value.get("source", "arrow")
 		"wall_damage":
 			if str(value.get("source", "enemy")) != "boss_special":
 				actor["attack"] = Motion.attack_seconds(actor["enemy"])
 		"boss_special":
-			actor["special"] = 0.85
+			# Leave room to visibly raise the club again during the echo warning.
+			actor["release_seconds"] = 0.34 if int(value.get("aftershock_ticks", 0)) > 0 else 0.85
+			actor["special"] = actor["release_seconds"]
 			actor["attack"] = 0.0
+		"boss_phase":
+			actor["phase_start"] = actor["age"]
 		"death":
 			actor["dead"] = true
 			var corpse := actor.duplicate(true)
@@ -100,6 +118,8 @@ func advance(delta: float) -> void:
 		if int(enemy.get("freeze_ticks", 0)) > 0 or int(enemy.get("stun_ticks", 0)) > 0:
 			continue
 		var speed := float(enemy.get("slow_permille", 1000)) / 1000.0 if int(enemy.get("slow_ticks", 0)) > 0 else 1.0
+		if int(enemy["haste_ticks"]) > 0:
+			speed *= 1.25
 		actor["clock"] = float(actor["clock"]) + delta * speed
 		# Slow affects gait only. Recovery follows the real attack interval.
 		if actor.attack > 0.0:
@@ -136,14 +156,18 @@ func _draw_actor(canvas: CanvasItem, actor: Dictionary) -> void:
 	var enemy: Dictionary = actor["enemy"]
 	var definition: Dictionary = actor["definition"]
 	var art := str(definition["art"])
-	var center := Motion.visual_center(art, actor["position"])
+	var center: Vector2 = Motion.visual_center(art, actor["position"]) if actor["boss"] else actor["position"]
 	var pose := Motion.pose(actor)
 	var tint: Color = definition.get("tint", Color.WHITE)
 	var alpha := minf(1.0, float(actor["age"]) / 0.12)
 	if actor.has("death"):
 		alpha = 1.0 - smoothstep(0.66, 1.0, float(pose["progress"]))
 	elif float(actor.get("flash", 0.0)) > 0.0:
-		tint = tint.lerp(Color(1.75, 1.5, 1.35), float(actor["flash"]) / 0.09 * 0.7)
+		var flash := float(actor["flash"]) / 0.09
+		tint = tint.lerp(Color(1.75, 1.5, 1.35), flash * (0.32 if actor["boss"] else 0.64))
+		if pose["state"] == "hurt" and actor.get("damage_source") == "arrow" and int(enemy["freeze_ticks"]) == 0:
+			var direction: Vector2 = actor.get("impact", Vector2.RIGHT)
+			center += direction * sin(flash * PI) * (5 if actor.get("power", false) else 2)
 	if int(enemy.get("freeze_ticks", 0)) > 0 and not actor.has("death"):
 		tint = tint.lerp(Color(0.4, 0.8, 1.3), 0.55)
 	tint.a = alpha

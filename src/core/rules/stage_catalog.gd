@@ -67,16 +67,24 @@ static func describe(config: Dictionary, number: int) -> Dictionary:
 	var boss := number % int(rules["boss_interval"]) == 0
 	var rotation: Array = rules["boss_rotation"]
 	var reward: Dictionary = rules["clear_reward"]
+	var formation := _formation(rules, number)
+	# Three increasingly rewarding groups of three followed by a boss.
+	# Scale the clear reward once, before research and XP perks are applied.
+	var block := ((number - 1) % int(rules["boss_interval"])) / 3
+	var bonus := block * int(rules.get("block_bonus_pct", 0))
+	var coins := int(reward["coins_base"]) + int(pressure * int(reward["coins_per_pressure"])) + (int(reward["boss_coins"]) if boss else 0)
+	var xp := int(reward["xp_base"]) + int(pressure * int(reward["xp_per_pressure"])) + (int(reward["boss_xp"]) if boss else 0)
 	return {
 		"id": id_for(number), "number": number, "name_key": "stage.endless", "generated": true,
+		"formation": formation.get("id", ""), "clear_bonus_pct": bonus,
 		"boss": boss, "boss_id": str(rotation[(number / int(rules["boss_interval"]) - 1) % rotation.size()]) if boss else "",
 		"enemy_count": _curve(rules["enemy_count"], pressure) + (1 if boss else 0),
 		"wave_count": _curve(rules["wave_count"], pressure),
 		"spawn_duration_ticks": _curve(rules["spawn_duration_ticks"], pressure),
 		"max_active_enemies": int(rules["max_active_enemies"]),
 		"clear_reward": {
-			"coins": int(reward["coins_base"]) + int(pressure * int(reward["coins_per_pressure"])) + (int(reward["boss_coins"]) if boss else 0),
-			"xp": int(reward["xp_base"]) + int(pressure * int(reward["xp_per_pressure"])) + (int(reward["boss_xp"]) if boss else 0),
+			"coins": coins * (100 + bonus) / 100,
+			"xp": xp * (100 + bonus) / 100,
 		}
 	}
 
@@ -124,13 +132,24 @@ static func enemy_scaling(config: Dictionary, number: int) -> Dictionary:
 	return result
 
 
+static func _formation(rules: Dictionary, number: int) -> Dictionary:
+	var formations: Array = rules.get("formations", [])
+	var interval := int(rules["boss_interval"])
+	if number <= int(rules["authored_stage_count"]) or number % interval == 0 or formations.is_empty():
+		return {}
+	return formations[((number - 1) % interval) / 3]
+
+
 static func composition(config: Dictionary, number: int, count: int) -> Dictionary:
 	var rules: Dictionary = config["endless_stages"]
+	var formation := _formation(rules, number)
 	var band := mini(int(rules["composition_pressure_limit"]), int(pressure_at(config, number)))
 	var weights := {}
 	var total := 0
 	for entry in rules["normal_pool"]:
 		var weight := maxi(1, int(entry["base_weight"]) + band * int(entry["weight_per_pressure"]))
+		if entry["enemy_id"] == formation.get("focus", ""):
+			weight += int(formation["weight_bonus"])
 		weights[str(entry["enemy_id"])] = weight
 		total += weight
 	var quotas := {}

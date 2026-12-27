@@ -58,7 +58,7 @@ func _model(weapon: String, agility: int, rules: Dictionary = config) -> Defende
 func _check_cadence() -> void:
 	var fallback: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://content/config/game_rules_fallback.json"))
 	for rules in [config, fallback]:
-		_expect(int(rules["config_version"]) == 14, "primary/fallback cadence revision is 14")
+		_expect(int(rules["config_version"]) == 15, "primary/fallback combat revision is 15")
 		for weapon in rules["weapons"]:
 			var id := str(weapon["id"])
 			var previous := 999
@@ -119,6 +119,7 @@ func _check_rendering() -> void:
 	game.get("session").set_physics_process(false)
 	game.set("_pointer_inside_window", false)
 	var signatures: Array[int] = []
+	var nocked_signatures := {}
 	for id in EXPECTED:
 		var sprite := Bolt.sprite(id)
 		_expect(sprite != null and sprite == Bolt.sprite(id) and sprite.region.size.y > 0, id + " shared region exists")
@@ -129,6 +130,7 @@ func _check_rendering() -> void:
 		snapshot["enemies"] = []
 		snapshot["defenses"] = {"lava_moat_level": 5, "magic_tower_level": 5}
 		game.call("_on_snapshot", snapshot)
+		_expect(not game.get("_rail_clear"), id + " a departing volley suppresses an overlapping nocked arrow at full speed")
 		await _capture(id + "-full-rate-1080p")
 		viewport.size = Vector2i(1280, 720)
 		await _capture(id + "-full-rate-720p")
@@ -138,6 +140,29 @@ func _check_rendering() -> void:
 		var arrow := {"entity_id": 9999, "weapon_id": id, "x_milli": 1400000, "y_milli": 555000, "vx_milli": 62000, "vy_milli": 0, "fatal": false, "power": false, "poison_damage": 0}
 		snapshot["projectiles"] = []
 		game.call("_on_snapshot", snapshot)
+		_expect(game.get("_rail_clear"), id + " an empty lane can show a loaded arrow")
+		game.set("_aim_visual_angle", 0.0)
+		game.set("_elapsed_visual", 0.0)
+		var loaded := await _pixels(Rect2i(278, 540, 100, 34))
+		if loaded != null:
+			nocked_signatures[hash(loaded.get_data())] = true
+		var interval := float(model.attack_stats["interval_ticks"]) / 30.0
+		game.call("_on_events", [{"type": "shot", "weapon_id": id, "volley_index": 0, "volley_size": 5}])
+		game.call("_process", interval * 0.2)
+		game.call("_on_events", [{"type": "shot", "weapon_id": id, "volley_index": 4, "volley_size": 5}])
+		_expect(is_equal_approx(float(game.get("_bow_recoil")), 0.8), id + " outer arrows do not restart the central release")
+		var discharged := await _pixels(Rect2i(278, 540, 100, 34))
+		if loaded != null:
+			_expect(loaded.get_data() != discharged.get_data(), id + " rail empties on release")
+		await _capture(id + "-released")
+		game.call("_process", interval * 0.48)
+		await _capture(id + "-reload")
+		game.call("_process", interval * 0.33)
+		_expect(is_zero_approx(float(game.get("_bow_recoil"))), id + " reload ends by the next volley")
+		for angle in [-0.75, 0.75]:
+			game.set("_aim_visual_angle", angle)
+			await _capture(id + ("-aim-up" if angle < 0 else "-aim-down"))
+		game.set("_aim_visual_angle", 0.0)
 		var empty := await _pixels()
 		snapshot["projectiles"] = [arrow]
 		game.call("_on_snapshot", snapshot)
@@ -159,17 +184,39 @@ func _check_rendering() -> void:
 		for signature in signatures:
 			unique[signature] = true
 		_expect(unique.size() == 4, "four weapons produce four distinct physical bolt designs")
+		_expect(nocked_signatures.size() == 4, "four weapons produce distinct nocked artwork")
+	await _check_impacts()
 	game.free()
 	viewport.free()
 
 
-func _pixels() -> Image:
+func _check_impacts() -> void:
+	var events: Array = []
+	var index := 0
+	for id in EXPECTED:
+		events.append({"type": "hit", "entity_id": 600 + index, "x_milli": 700000 + 300000 * index,
+			"y_milli": 520000, "vx_milli": 30000, "vy_milli": 40000, "weapon_id": id,
+			"fatal": index % 2 != 0, "power": index >= 2})
+		index += 1
+	game.call("_on_events", events)
+	var effects: Array = game.get("effects")
+	_expect(effects.size() == 4, "one physical contact effect for each hit")
+	for i in range(effects.size()):
+		var effect: Dictionary = effects[i]
+		_expect(effect["direction"].is_equal_approx(Vector2(0.6, 0.8)) and effect["flags"] == i and effect["weapon_id"] == events[i]["weapon_id"], "hit keeps impact axis, flags and weapon")
+	game.call("_process", 0.055)
+	await _capture("four-directed-hits")
+	game.call("_process", 0.25)
+	_expect(effects.is_empty(), "all hit fragments expire")
+
+
+func _pixels(area: Rect2i = Rect2i(1280, 520, 160, 70)) -> Image:
 	if DisplayServer.get_name().contains("headless"):
 		return null
 	game.queue_redraw()
 	await process_frame
 	await RenderingServer.frame_post_draw
-	return viewport.get_texture().get_image().get_region(Rect2i(1280, 520, 160, 70))
+	return viewport.get_texture().get_image().get_region(area)
 
 
 func _capture(label: String) -> void:

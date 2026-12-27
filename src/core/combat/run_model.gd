@@ -15,6 +15,10 @@ const STATUS_RUNNING := "running"
 const STATUS_VICTORY := "victory"
 const STATUS_DEFEAT := "defeat"
 const DEFAULT_AIM := Vector2i(1200000, 540000)
+const WAR_CRY_HASTE_TICKS := 45
+const WAR_CRY_HASTE_PCT := 25
+const FROST_NOVA_EXTRA_TICKS := 30
+const STORM_AFTERSHOCK_TICKS := 30
 const NO_RESISTANCES := {}
 const RESISTANCE_TYPES := {
 	"fire": "fire", "burn": "fire", "lava_moat": "fire",
@@ -33,6 +37,7 @@ const EVENT_ORDER := {
 	"hit": 30,
 	"damage": 40,
 	"wall_damage": 41,
+	"boss_phase": 42,
 	"status": 50,
 	"boss_special": 51,
 	"death": 60,
@@ -73,6 +78,7 @@ var active_spells: Array[Dictionary] = []
 var _equipped_skill_definitions: Dictionary = {}
 var defense_levels: Dictionary = {}
 var defense_cooldowns: Dictionary = {}
+var defense_freeze_ticks: int = 0
 var spawn_queue: Array[Dictionary] = []
 var spawn_cursor: int = 0
 var next_entity_id: int = 1
@@ -149,6 +155,7 @@ func setup(game_config: Dictionary, stage_id: String, run_seed: int, player_prof
 		"magic_tower": ResearchCatalog.level(config, profile_snapshot, "magic_tower")
 	}
 	defense_cooldowns = {"lava_moat": 0, "magic_tower": 0}
+	defense_freeze_ticks = 0
 	_wall_armor = _upgrade_level("wall_armor") * _upgrade_effect_per_level("wall_armor")
 	_mana_regen_bonus = _reward_bonus("mana_regen")
 	_kill_coin_bonus = _reward_bonus("coin_bounty") + _honor_level("big_spender")
@@ -209,6 +216,8 @@ func presentation_snapshot() -> Dictionary:
 			"attack_x_milli": e.attack_x_milli, "attack_interval_ticks": e.attack_interval_ticks,
 			"attack_cooldown": e.attack_cooldown, "special": e.special,
 			"special_interval_ticks": e.special_interval_ticks, "special_counter": e.special_counter,
+			"boss_phase": e.boss_phase, "aftershock_ticks": e.aftershock_ticks,
+			"haste_ticks": e.haste_ticks,
 			"freeze_ticks": e.get("freeze_ticks", 0), "stun_ticks": e.stun_ticks,
 			"slow_ticks": e.slow_ticks, "slow_permille": e.slow_permille,
 			"burn_ticks": e.burn_ticks, "poison_ticks": e.poison_ticks
@@ -258,7 +267,8 @@ func _snapshot_with_entities(creatures: Array[Dictionary], bolts: Array[Dictiona
 		"falling_spells": SkillSystem.falling_snapshot(self),
 		"defenses": {
 			"lava_moat_level": _upgrade_level("lava_moat"),
-			"magic_tower_level": _upgrade_level("magic_tower")
+			"magic_tower_level": _upgrade_level("magic_tower"),
+			"freeze_remaining_ticks": defense_freeze_ticks
 		},
 		"enemies": creatures,
 		"projectiles": bolts
@@ -351,6 +361,7 @@ func _fire_arrow(events: Array[Dictionary]) -> void:
 	var projectile_count := int(attack_stats["projectile_count"])
 	var pierce := int(attack_stats["pierce"])
 	var spread := int(attack_stats["spread_milli"])
+	var volley_id := next_entity_id
 	for projectile_index in range(projectile_count):
 		# Half-step centering keeps two/four-arrow volleys symmetric as well.
 		var spread_offset := (2 * projectile_index - (projectile_count - 1)) * spread / 2
@@ -387,6 +398,17 @@ func _fire_arrow(events: Array[Dictionary]) -> void:
 			"collision_radius_milli": int(weapon.get("collision_radius_milli", 18000)),
 			"age_ticks": 0
 		}
+		# Snapshot the applicable trait just like damage and knockback.
+		match weapon_id:
+			"basic_bow":
+				projectile["volley_id"] = volley_id
+				projectile["boss_mana"] = int(attack_stats.get("boss_mana", 0))
+			"power_bow":
+				projectile["armor_ignore_pct"] = int(attack_stats.get("armor_ignore_pct", 0))
+			"hurricane_bow":
+				projectile["flying_bonus_pct"] = int(attack_stats.get("flying_bonus_pct", 0))
+			"phantom_bow":
+				projectile["pierce_bonus_pct"] = int(attack_stats.get("pierce_bonus_pct", 0))
 		next_entity_id += 1
 		projectiles.append(projectile)
 		_emit(events, "shot", {"entity_id": projectile["entity_id"], "fatal": fatal, "power": power, "weapon_id": weapon_id, "volley_index": projectile_index, "volley_size": projectile_count})
@@ -398,6 +420,7 @@ func _cast_skill(skill_id: String, target_x: int, target_y: int, events: Array[D
 
 
 func _update_enemies(events: Array[Dictionary]) -> void:
+	var rally := false
 	for enemy in enemies:
 		# Once the wall reaches zero, defeat is the terminal outcome for this
 		# tick.  Do not let later enemies emit additional attacks or boss specials
@@ -407,9 +430,12 @@ func _update_enemies(events: Array[Dictionary]) -> void:
 			break
 		if int(enemy["hp"]) <= 0:
 			continue
-		var frozen := int(enemy.get("freeze_ticks", -1))
-		if frozen != 0:
-			enemy["freeze_ticks"] = maxi(0, frozen - 1)
+		var frozen := int(enemy.get("freeze_ticks", 0))
+		if frozen > 0:
+			enemy["freeze_ticks"] = frozen - 1
+		var haste := int(enemy.get("haste_ticks", 0))
+		if haste > 0:
+			enemy["haste_ticks"] = haste - 1
 		if int(enemy.get("poison_ticks", 0)) > 0:
 			enemy["poison_ticks"] = int(enemy["poison_ticks"]) - 1
 			enemy["poison_counter"] = int(enemy["poison_counter"]) - 1
@@ -424,8 +450,12 @@ func _update_enemies(events: Array[Dictionary]) -> void:
 				_apply_enemy_damage(enemy, int(enemy["burn_damage"]), "burn", events)
 		if int(enemy["hp"]) <= 0:
 			continue
-		if int(enemy["stun_ticks"]) > 0:
-			enemy["stun_ticks"] = int(enemy["stun_ticks"]) - 1
+		if int(enemy.get("boss_phase", 0)) == 1:
+			_check_boss_phase(enemy, events)
+		var stun := int(enemy["stun_ticks"])
+		if stun > 0 or frozen > 0:
+			enemy["stun_ticks"] = maxi(0, stun - 1)
+			enemy["aftershock_ticks"] = 0
 			continue
 		var slow_ticks := int(enemy["slow_ticks"])
 		var slow_permille := int(enemy["slow_permille"])
@@ -442,6 +472,8 @@ func _update_enemies(events: Array[Dictionary]) -> void:
 		var attack_x := int(enemy["attack_x_milli"])
 		if x > attack_x:
 			var movement := int(enemy["speed_milli_per_tick"]) * slow_permille / 1000
+			if haste > 0:
+				movement = movement * (100 + WAR_CRY_HASTE_PCT) / 100
 			enemy["x_milli"] = maxi(attack_x, x - movement)
 		else:
 			if int(enemy["attack_cooldown"]) > 0:
@@ -452,22 +484,71 @@ func _update_enemies(events: Array[Dictionary]) -> void:
 				if wall_hp <= 0:
 					break
 		if int(enemy.get("special_interval_ticks", 0)) > 0 and enemy["tags"].has("boss"):
+			# A charged echo runs alongside the regular cooldown. An
+			# interrupt or a kill removes the pending attack with its owner.
+			if int(enemy.get("aftershock_ticks", 0)) > 0:
+				enemy["aftershock_ticks"] = int(enemy["aftershock_ticks"]) - 1
+				if enemy["aftershock_ticks"] == 0:
+					_cast_boss_special(enemy, events, true)
+					if wall_hp <= 0:
+						break
 			enemy["special_counter"] = int(enemy["special_counter"]) + 1
 			if int(enemy["special_counter"]) >= int(enemy["special_interval_ticks"]):
 				enemy["special_counter"] = 0
-				var special_damage := maxi(0, int(enemy.get("special_damage", 0)))
-				if str(enemy.get("special", "")) == "frost_nova":
-					# Frost Nova encases the player's defenses in ice instead of
-					# dealing direct wall damage: moat and tower go dark for a
-					# configured window, which threatens upgraded defense builds.
-					var freeze_ticks := maxi(1, int(enemy.get("special_freeze_ticks", 75)))
-					for defense_id in defense_cooldowns:
-						defense_cooldowns[defense_id] = maxi(int(defense_cooldowns[defense_id]), freeze_ticks)
-				else:
-					_damage_wall(special_damage, "boss_special", enemy["entity_id"], events)
-				_emit(events, "boss_special", {"entity_id": enemy["entity_id"], "special": enemy["special"], "amount": special_damage, "wall_hp": wall_hp})
+				_cast_boss_special(enemy, events, false)
 				if wall_hp <= 0:
 					break
+				if enemy["special"] == "war_cry" and enemy["boss_phase"] == 2:
+					rally = true
+	# Start after all movement so the buff lasts the same number of ticks
+	# regardless of whether a minion spawned before or after the warlord.
+	if rally and wall_hp > 0:
+		for ally in enemies:
+			if int(ally["hp"]) > 0 and not ally["tags"].has("boss"):
+				ally["haste_ticks"] = WAR_CRY_HASTE_TICKS
+
+
+func _check_boss_phase(enemy: Dictionary, events: Array[Dictionary]) -> void:
+	if int(enemy["hp"]) > int(enemy["max_hp"]) / 2:
+		return
+	enemy["boss_phase"] = 2
+	_emit(events, "boss_phase", {
+		"entity_id": enemy["entity_id"], "enemy_id": enemy["enemy_id"], "boss_phase": 2,
+		"special": enemy["special"], "x_milli": enemy["x_milli"], "y_milli": enemy["y_milli"]
+	})
+
+
+func _cast_boss_special(enemy: Dictionary, events: Array[Dictionary], aftershock: bool) -> void:
+	var special := str(enemy["special"])
+	var phase := int(enemy["boss_phase"])
+	var damage := maxi(0, int(enemy.get("special_damage", 0)))
+	var freeze_ticks := 0
+	var haste_ticks := 0
+	if special == "frost_nova":
+		damage = 0
+		freeze_ticks = maxi(1, int(enemy.get("special_freeze_ticks", 75)))
+		if phase == 2:
+			freeze_ticks += FROST_NOVA_EXTRA_TICKS
+		# A tower's own reload may outlast the freeze. Only the ice timer
+		# should be visible as frozen to the player.
+		defense_freeze_ticks = maxi(defense_freeze_ticks, freeze_ticks)
+		for defense_id in defense_cooldowns:
+			defense_cooldowns[defense_id] = maxi(int(defense_cooldowns[defense_id]), freeze_ticks)
+	else:
+		if aftershock:
+			damage /= 2
+		_damage_wall(damage, "boss_special", enemy["entity_id"], events)
+		if phase == 2 and wall_hp > 0 and not aftershock:
+			if special == "war_cry":
+				haste_ticks = WAR_CRY_HASTE_TICKS
+			elif special == "storm_surge":
+				enemy["aftershock_ticks"] = STORM_AFTERSHOCK_TICKS
+	_emit(events, "boss_special", {
+		"entity_id": enemy["entity_id"], "enemy_id": enemy["enemy_id"], "special": special,
+		"boss_phase": phase, "x_milli": enemy["x_milli"], "y_milli": enemy["y_milli"],
+		"amount": damage, "wall_hp": wall_hp, "freeze_ticks": freeze_ticks,
+		"haste_ticks": haste_ticks, "aftershock": aftershock, "aftershock_ticks": enemy["aftershock_ticks"]
+	})
 
 
 func _update_projectiles(events: Array[Dictionary]) -> void:
@@ -478,6 +559,10 @@ func _resolve_deaths(events: Array[Dictionary]) -> void:
 	for index in range(enemies.size() - 1, -1, -1):
 		var enemy: Dictionary = enemies[index]
 		if int(enemy["hp"]) > 0:
+			# Defense and bolt damage happen after the enemy turn. Publish
+			# their phase transition in this frame, but never on a corpse.
+			if int(enemy.get("boss_phase", 0)) == 1:
+				_check_boss_phase(enemy, events)
 			continue
 		kills += 1
 		var coins := int(enemy.get("reward_coins", 0)) + _kill_coin_bonus
@@ -556,6 +641,8 @@ func _regenerate_mana(events: Array[Dictionary]) -> void:
 
 
 func _tick_cooldowns() -> void:
+	if defense_freeze_ticks > 0:
+		defense_freeze_ticks -= 1
 	if fire_cooldown > 0:
 		fire_cooldown -= 1
 	for skill_id in skill_cooldowns:

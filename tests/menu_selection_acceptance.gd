@@ -1,6 +1,8 @@
 extends SceneTree
 
 const SaveService = preload("res://src/application/save_service.gd")
+const Attack = preload("res://src/core/rules/attack_catalog.gd")
+const ResearchText = preload("res://src/presentation/research_text.gd")
 
 var failures: Array[String] = []
 var passes: int = 0
@@ -63,6 +65,7 @@ func _run() -> void:
 	var magic_tree := _research_tree(menu)
 	_expect(magic_tree != null and str(magic_tree.call("selected")) == "mana_capacity", "switching pages restarts selection at the Mana Research root")
 
+	await _check_research_navigation(menu, app)
 	menu.call("_show_settings")
 	await process_frame
 	var password_edit := menu.find_child("AdminPassword", true, false) as LineEdit
@@ -99,6 +102,76 @@ func _run() -> void:
 		push_error("[MENUSEL FAIL] " + failure)
 	print("[MENUSEL] %d passed, %d failed" % [passes, failures.size()])
 	quit(failures.size())
+
+
+func _check_research_navigation(menu: Node, app: Node) -> void:
+	var language: String = app.get("settings")["language"]
+	var original_scale := root.content_scale_factor
+	var original_profile: Dictionary = app.get("profile").duplicate(true)
+	for locale in ["zh_CN", "en_US"]:
+		app.get("settings")["language"] = locale
+		app.get("profile")["unlocked_weapons"] = ["basic_bow", "power_bow"]
+		app.get("profile")["current_weapon_id"] = "basic_bow"
+		app.get("profile")["upgrades"]["strength"] = 3
+		for scale in [1.0, 1.25]:
+			root.content_scale_factor = scale
+			menu.call("_show_research_page", "magic", "meteor")
+			await process_frame
+			await process_frame
+			var jump := menu.find_child("ResearchPrerequisite", true, false) as Button
+			var purchase := menu.find_child("ResearchPurchaseButton", true, false) as Button
+			_expect(jump.visible and purchase.disabled and jump.text.contains(app.call("text", "skill.fire")), locale + " locked spell names its first missing prerequisite")
+			_expect(root.get_visible_rect().encloses(jump.get_global_rect()) and not jump.get_global_rect().intersects(purchase.get_global_rect()), locale + " prerequisite navigation fits below the detail panel")
+			await _capture("%s-%d-prerequisite" % [locale, int(scale * 100)])
+			jump.pressed.emit()
+			await process_frame
+			_expect(_research_tree(menu).call("selected") == "fire_mastery", locale + " prerequisite action selects the fire spell")
+			jump.pressed.emit()
+			await process_frame
+			_expect(_research_tree(menu).call("selected") == "mana_capacity" and not jump.visible, locale + " prerequisite chain stops at its unlocked root")
+			(menu.find_child("ResearchTab_utility", true, false) as Button).pressed.emit()
+			await process_frame
+			_expect(_research_tree(menu).call("selected") == "xp_bounty", locale + " returning to a tab restores its last selected upgrade")
+			(menu.find_child("ResearchTab_weapons", true, false) as Button).pressed.emit()
+			await process_frame
+			(menu.find_child("CompareBows", true, false) as Button).pressed.emit()
+			await process_frame
+			await process_frame
+			var compare := menu.find_child("BowComparison", true, false) as ScrollContainer
+			var header := menu.find_child("BowColumnHeadings", true, false) as Control
+			_expect(root.get_visible_rect().encloses(compare.get_global_rect()) and compare.get_h_scroll_bar().max_value <= compare.size.x + 1, locale + " comparison fits without horizontal scrolling")
+			for definition in app.get("content").rules["weapons"]:
+				var id := str(definition["id"])
+				var stats := Attack.effective(app.get("content").rules, app.get("profile"), definition)
+				(menu.find_child("Matchup_" + id, true, false) as Button).pressed.emit()
+				await process_frame
+				var damage := menu.find_child("BowDamage_" + id, true, false) as Label
+				var trait_label := menu.find_child("BowTrait_" + id, true, false) as Label
+				var advice := menu.find_child("BowAdvice", true, false) as Label
+				var action := menu.find_child("BowAction_" + id, true, false) as Button
+				_expect(damage.text == str(stats["damage"]) and trait_label.text == ResearchText.bow_trait(definition, Callable(app, "text")), locale + " " + id + " matches effective attack and trait")
+				_expect(advice.text.contains(app.call("text", "bows.advice." + id)) and compare.get_global_rect().encloses(action.get_global_rect()), locale + " " + id + " matchup reveals its action and tactical advice")
+			_expect(header.get_global_rect().end.y <= compare.global_position.y and root.get_visible_rect().encloses(header.get_global_rect()), locale + " column headings stay fixed when inspecting the last bow")
+			await _capture("%s-%d-bows" % [locale, int(scale * 100)])
+			(menu.find_child("BowAction_power_bow", true, false) as Button).pressed.emit()
+			await process_frame
+			_expect(app.get("profile")["current_weapon_id"] == "power_bow" and (menu.find_child("BowAction_power_bow", true, false) as Button).disabled, locale + " comparison equips and refreshes an owned bow")
+			(menu.find_child("BowAction_phantom_bow", true, false) as Button).pressed.emit()
+			await process_frame
+			_expect(_research_tree(menu).call("selected") == "unlock_phantom_bow" and app.get("profile")["current_weapon_id"] == "power_bow", locale + " locked bow leads to research without changing equipment")
+			app.get("profile")["current_weapon_id"] = "basic_bow"
+	app.get("settings")["language"] = language
+	app.set("profile", original_profile)
+	root.content_scale_factor = original_scale
+
+
+func _capture(file_name: String) -> void:
+	if DisplayServer.get_name() == "headless" or not OS.get_cmdline_user_args().has("--capture"):
+		return
+	await RenderingServer.frame_post_draw
+	var path := ProjectSettings.globalize_path("res://Builds/menu190-review")
+	DirAccess.make_dir_recursive_absolute(path)
+	_expect(root.get_texture().get_image().save_png(path.path_join(file_name + ".png")) == OK, "captured " + file_name)
 
 
 func _research_tree(menu: Node) -> Node:

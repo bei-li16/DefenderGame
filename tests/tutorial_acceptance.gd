@@ -73,6 +73,7 @@ func _run() -> void:
 	paused = false
 	root.remove_child(gameplay)
 	gameplay.free()
+	await _check_guide(app)
 	app.set("profile", original_profile)
 	app.set("save_service", original_save_service)
 	app.set("current_stage_id", original_stage)
@@ -84,6 +85,47 @@ func _run() -> void:
 		push_error("[TUTORIAL FAIL] " + failure)
 	print("[TUTORIAL] %d passed, %d failed, elapsed=%d ms" % [passes, failures.size(), elapsed_msec])
 	quit(failures.size())
+
+
+func _check_guide(app: Node) -> void:
+	var original_language: String = app.get("settings")["language"]
+	var original_scale := root.content_scale_factor
+	var snapshot: Dictionary = app.get("profile").duplicate(true)
+	for locale in ["zh_CN", "en_US"]:
+		app.get("settings")["language"] = locale
+		var menu := (load("res://scenes/main_menu.tscn") as PackedScene).instantiate()
+		root.add_child(menu)
+		for scale in [1.0, 1.25]:
+			root.content_scale_factor = scale
+			menu.call("_show_tutorial")
+			for entry in [["controls", "aim"], ["control", "lightning"], ["bosses", "matron"]]:
+				var page := str(entry[0])
+				if page != "controls":
+					(menu.find_child("GuideTab_" + page, true, false) as Button).pressed.emit()
+				await process_frame
+				await process_frame
+				var detail := menu.find_child("GuideText_" + str(entry[1]), true, false) as Label
+				var section := "basics" if page == "controls" else page
+				_expect(detail.text == app.call("text", "guide." + section + "." + str(entry[1])), locale + " " + page + " shows localized instructions")
+				var scroll := menu.find_child("GuideScroll", true, false) as ScrollContainer
+				var training := menu.find_child("GuideStart", true, false) as Button
+				_expect(root.get_visible_rect().encloses(training.get_global_rect()) and scroll.get_global_rect().end.y <= training.global_position.y, locale + " " + page + " keeps training accessible below text")
+				if DisplayServer.get_name() != "headless" and OS.get_cmdline_user_args().has("--capture"):
+					await RenderingServer.frame_post_draw
+					var path := ProjectSettings.globalize_path("res://Builds/menu190-review")
+					DirAccess.make_dir_recursive_absolute(path)
+					var file_name := "%s-%d-%s.png" % [locale, int(scale * 100), page]
+					_expect(root.get_texture().get_image().save_png(path.path_join(file_name)) == OK, "captured " + file_name)
+			(menu.find_child("CompareBows", true, false) as Button).pressed.emit()
+			await process_frame
+			_expect(menu.find_children("BowRow_*", "", true, false).size() == 4, locale + " tutorial opens all four bow rows")
+			_find_button(menu, str(app.call("text", "menu.back"))).pressed.emit()
+			await process_frame
+			_expect(menu.find_child("GuideText_matron", true, false) != null, locale + " back from the comparison restores the boss page")
+		menu.free()
+	_expect(app.get("profile") == snapshot, "reading the guide never changes game progress")
+	app.get("settings")["language"] = original_language
+	root.content_scale_factor = original_scale
 
 
 func _find_button(node: Node, expected_text: String) -> Button:

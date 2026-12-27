@@ -34,6 +34,8 @@ const QUALITY_PROFILES := {
 
 var _creatures := CreatureVisuals.new()
 var _bow_recoil := 0.0
+var _reload_seconds := 0.25
+var _rail_clear := true
 var _tower_flash := 0.0
 var _aim_visual_angle := 0.0
 var _snapshot_blend := 0.0
@@ -74,7 +76,7 @@ var _pointer_inside_window := true
 var _frozen := false
 var _previous_low_usage := false
 var _previous_sleep_usec := 0
-var _draw_order: Array = []
+var _draw_order := PackedInt64Array()
 # Last known battlefield position per entity id. The snapshot is one tick older
 # than the event stream, so same-tick spawn hits and just-died enemies would
 # otherwise fall back to a screen-center position for their floating texts.
@@ -106,7 +108,7 @@ func _ready() -> void:
 	get_window().focus_entered.connect(func() -> void: _pointer_inside_window = true)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	for key in Art.FILES:
-		if key != "menu" and not key.begins_with("anim_"):
+		if key not in ["menu", "battle", "lava"] and not key.begins_with("anim_"):
 			Art.texture(key)
 	GameApp.audio.play_music("battle", float(GameApp.settings.get("music_volume", 0.65)))
 	GameApp.audio.set_ducked(false)
@@ -128,6 +130,10 @@ func _ready() -> void:
 		GameApp.return_to_menu()
 		return
 	CreatureAnimation.prepare_stage(session.stage_enemy_ids())
+	# The two full-screen paintings are mutually exclusive throughout a run.
+	var floor_key := CastleView.floor_key(snapshot)
+	Art.release_texture("battle" if floor_key == "lava" else "lava")
+	Art.texture(floor_key)
 	if int(snapshot.get("stage_number", 1)) == 1 and not bool(GameApp.profile.get("tutorial_complete", false)):
 		_show_tutorial_hint()
 	queue_redraw()
@@ -171,7 +177,7 @@ func _process(delta: float) -> void:
 			_pending_result = {}
 			_pending_settlement = {}
 	_snapshot_blend = minf(1.0, _snapshot_blend + delta * float(Engine.physics_ticks_per_second))
-	_bow_recoil = maxf(0.0, _bow_recoil - delta * 7.0)
+	_bow_recoil = maxf(0.0, _bow_recoil - delta / _reload_seconds)
 	_tower_flash = maxf(0.0, _tower_flash - delta * 3.0)
 	_elapsed_visual += delta
 	for index in range(effects.size() - 1, -1, -1):
@@ -316,10 +322,23 @@ func _on_snapshot(value: Dictionary) -> void:
 	_selection_pending = false
 	snapshot = value
 	_snapshot_blend = 0.0
+	# The model appends volleys in launch order and removes expired bolts
+	# in place. Avoid painting an extra loaded arrow across a departing one.
+	var shots: Array = value.get("projectiles", [])
+	_rail_clear = true
+	if not shots.is_empty():
+		var newest: Dictionary = shots.back()
+		var tip := Vector2(newest["x_milli"], newest["y_milli"]) / 1000.0
+		_rail_clear = tip.distance_squared_to(CastleView.BOW_ORIGIN) > 200.0 * 200.0
 	var enemies: Array = value.get("enemies", [])
 	_creatures.sync(enemies)
-	_draw_order = enemies.duplicate()
-	_draw_order.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["y_milli"]) < int(b["y_milli"]))
+	_last_known_positions.clear()
+	# Native numeric sort avoids hundreds of scripted dictionary comparisons
+	# per tick. Signed Y orders the rows, snapshot order breaks ties.
+	_draw_order.resize(enemies.size())
+	for index in range(enemies.size()):
+		_draw_order[index] = (int(enemies[index]["y_milli"]) << 32) | index
+	_draw_order.sort()
 	if _hud == null:
 		return
 	_hud.update_snapshot(value)
@@ -337,9 +356,6 @@ func _on_snapshot(value: Dictionary) -> void:
 	if mood != _battle_mood:
 		_battle_mood = mood
 		GameApp.audio.play_music(mood, float(GameApp.settings.get("music_volume", 0.65)))
-	_last_known_positions.clear()
-	for enemy in enemies:
-		_last_known_positions[int(enemy.get("entity_id", 0))] = Vector2(float(enemy.get("x_milli", 0)) / 1000.0, float(enemy.get("y_milli", 0)) / 1000.0)
 
 
 func _on_events(events_value: Array) -> void:
@@ -356,7 +372,10 @@ func _on_events(events_value: Array) -> void:
 		GameApp.audio.play_event(event, sfx_volume)
 		match str(event.get("type", "")):
 			"shot":
-				_bow_recoil = 1.0
+				if int(event.get("volley_index", 0)) == 0:
+					var interval := maxi(1, int(snapshot.get("attack_stats", {}).get("interval_ticks", 8)))
+					_reload_seconds = float(interval) / maxi(1, int(GameApp.content.rules.get("simulation_tick_rate", 30)))
+					_bow_recoil = 1.0
 			"skill_cast":
 				if str(event.get("target_mode", "")) == "screen":
 					_feedback(GameApp.text("skill.screen_target"), Color("ffd166"), 1.5)
@@ -371,7 +390,17 @@ func _on_events(events_value: Array) -> void:
 					hit_position = Vector2(event.x_milli, event.y_milli) / 1000.0
 				var flags := int(event.get("fatal", false)) + 2 * int(event.get("power", false))
 				impact_flags[target_id] = int(impact_flags.get(target_id, 0)) | flags
-				_append_effect({"kind": "hit", "position": hit_position, "age": 0.0, "duration": 0.22, "flags": flags})
+				var victim: Dictionary = _creatures.actors.get(target_id, {})
+				var armored: bool = victim.get("enemy", {}).get("tags", []).has("armored")
+				var velocity := Vector2(float(event.get("vx_milli", 1)), float(event.get("vy_milli", 0)))
+				_append_effect({"kind": "hit", "position": hit_position, "age": 0.0, "duration": 0.22, "flags": flags,
+					"direction": velocity.normalized(), "armored": armored, "weapon_id": event.get("weapon_id", snapshot.get("weapon_id", "basic_bow"))})
+			"status":
+				if event.get("status") == "boss_mana" and int(event.get("amount", 0)) > 0:
+					var reward := _entity_position(int(event.get("entity_id", 0)))
+					_append_float({"target": event.get("entity_id"), "source": "boss_mana", "text": "+%d MP" % int(event["amount"]),
+						"x": clampf(reward.x, 335, 1830), "y": clampf(reward.y - 104, 250, 875), "age": 0.0,
+						"font_size": 20, "color": Color("73e8ff")})
 			"damage":
 				var target_id := int(event.get("entity_id", 0))
 				var source := str(event.get("source", ""))
@@ -385,7 +414,7 @@ func _on_events(events_value: Array) -> void:
 				if str(event.get("source", "enemy")) != "boss_special":
 					var actor: Dictionary = _creatures.actors.get(int(event.get("entity_id", 0)), {})
 					var enemy: Dictionary = actor.get("enemy", {})
-					_append_effect({"kind": "enemy_attack", "art": Art.creature(enemy)["art"], "enemy_id": enemy.get("enemy_id", ""), "position": attacker, "age": 0.0, "duration": 0.32})
+					_append_effect({"kind": "enemy_attack", "art": Art.creature(enemy)["art"], "enemy_id": enemy.get("enemy_id", ""), "position": attacker, "age": 0.0, "duration": 0.32, "blocked": int(event.get("amount", 0)) <= 0})
 				# Armor can absorb all damage. Keep the monster's attack action,
 				# but do not shake the screen or report a misleading HP loss of 0.
 				if int(event.get("amount", 0)) > 0:
@@ -402,7 +431,11 @@ func _on_events(events_value: Array) -> void:
 			"boss_special":
 				_shake_strength = _quality_shake(18.0)
 				var special := str(event.get("special", ""))
-				_append_effect({"kind": "boss_wave", "entity_id": int(event.get("entity_id", 0)), "special": special, "position": _entity_position(int(event.get("entity_id", 0))), "age": 0.0, "duration": CreatureEffects.duration(special)})
+				var source_position := _entity_position(int(event.get("entity_id", 0)))
+				if event.has("x_milli") and event.has("y_milli"):
+					source_position = Vector2(event["x_milli"], event["y_milli"]) / 1000.0
+				var duration := 0.35 if int(event.get("aftershock_ticks", 0)) > 0 else CreatureEffects.duration(special)
+				_append_effect({"kind": "boss_wave", "entity_id": int(event.get("entity_id", 0)), "special": special, "position": source_position, "age": 0.0, "duration": duration, "aftershock": event.get("aftershock", false)})
 			"defense_attack":
 				if str(event.get("defense_id", "")) == "magic_tower":
 					_tower_flash = 1.0
@@ -628,7 +661,7 @@ func _show_result(result: Dictionary, settlement: Dictionary = {"ok": true}) -> 
 	level_row.add_theme_constant_override("separation", 12)
 	stack.add_child(level_row)
 	var level_label := Label.new()
-	level_label.text = GameApp.text("status.level_short") % int(level_after.get("level", 1))
+	level_label.text = _level_text(level_after)
 	level_label.add_theme_font_size_override("font_size", 24)
 	level_row.add_child(level_label)
 	var level_bar := ProgressBar.new()
@@ -649,12 +682,11 @@ func _show_result(result: Dictionary, settlement: Dictionary = {"ok": true}) -> 
 		crystal_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		crystal_note.add_theme_color_override("font_color", Color("9bd1ff"))
 		stack.add_child(crystal_note)
-	if int(level_after.get("level", 1)) > int(level_before.get("level", 1)):
+	if int(level_after.get("level", 1)) > int(level_before.get("level", 1)) or int(level_after.get("rank", 0)) > int(level_before.get("rank", 0)):
 		var level_up := Label.new()
 		level_up.text = "%s  %s → %s" % [
 			GameApp.text("result.level_up"),
-			GameApp.text("status.level_short") % int(level_before.get("level", 1)),
-			GameApp.text("status.level_short") % int(level_after.get("level", 1))
+			_level_text(level_before), level_label.text
 		]
 		level_up.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		level_up.add_theme_color_override("font_color", Color("8ce99a"))
@@ -852,6 +884,12 @@ func _feedback(value: String, color: Color, duration: float = 1.7, priority: int
 	_feedback_priority = priority
 
 
+func _level_text(progress: Dictionary) -> String:
+	if int(progress.get("rank", 0)) > 0:
+		return GameApp.text("status.veteran") % str(progress["rank"])
+	return GameApp.text("status.level_short") % int(progress.get("level", 1))
+
+
 func _damage_float(target_id: int, source: String, amount: int, flags: int) -> void:
 	# Aggregate only one short burst from one source on one victim. Keep the
 	# original lifetime so a continuous volley cannot pin the label forever.
@@ -914,6 +952,10 @@ func _quality_profile() -> Dictionary:
 func _entity_position(entity_id: int) -> Vector2:
 	if _last_known_positions.has(entity_id):
 		return _last_known_positions[entity_id]
+	# Actor targets already store the last authoritative position. Only
+	# same-tick spawns need a temporary position before their first snapshot.
+	if _creatures.actors.has(entity_id):
+		return _creatures.actors[entity_id]["target"]
 	return Vector2(980, 520)
 
 
@@ -940,8 +982,9 @@ func _draw() -> void:
 				_draw_effect(effect, detail)
 	_creatures.draw_ground(self, detail)
 	_creatures.draw_retired(self)
-	for enemy in _draw_order:
-		_draw_enemy(enemy)
+	var enemies: Array = snapshot.get("enemies", [])
+	for key in _draw_order:
+		_draw_enemy(enemies[key & 0xffffffff])
 	# The complete fortress already contains its own architectural occlusion.
 	# Draw it once over contacting attackers, then its independently aimed bow.
 	_draw_castle(detail)
@@ -953,8 +996,8 @@ func _draw() -> void:
 			continue
 		_draw_effect(effect, detail)
 	# Keep health readable through bright contact flashes and crystal clusters.
-	for enemy in _draw_order:
-		_draw_enemy_health(enemy)
+	for key in _draw_order:
+		_draw_enemy_health(enemies[key & 0xffffffff])
 	for text_data in floating_texts:
 		var alpha := clampf(1.0 - float(text_data["age"]) / 1.25, 0.0, 1.0)
 		var color: Color = text_data["color"]
@@ -974,7 +1017,11 @@ func _draw_background(detail: float) -> void:
 	var floor_key := CastleView.floor_key(snapshot)
 	Art.cover(self, floor_key, Rect2(0, 0, 1920, 1080), CastleView.FLOOR_TINT)
 	CourtyardView.draw(self)
-	FortressVisuals.terrain(self, floor_key == "lava", _elapsed_visual, detail)
+	var freeze := int(snapshot.get("defenses", {}).get("freeze_remaining_ticks", 0))
+	if freeze > 0 and floor_key == "lava":
+		FortressVisuals.frozen_defenses(self, true, false, freeze)
+	else:
+		FortressVisuals.terrain(self, floor_key == "lava", _elapsed_visual, detail)
 	# Continuous edge shading, not the old hard horizontal band at y=145.
 	draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(1920, 0), Vector2(1920, 260), Vector2(0, 260)]), PackedColorArray([Color(0.02, 0.04, 0.07, 0.28), Color(0.02, 0.04, 0.07, 0.28), Color(0.02, 0.04, 0.07, 0), Color(0.02, 0.04, 0.07, 0)]))
 
@@ -982,10 +1029,13 @@ func _draw_background(detail: float) -> void:
 func _draw_castle(detail: float) -> void:
 	var tower_active := int(snapshot.get("defenses", {}).get("magic_tower_level", 0)) > 0
 	CastleView.draw_structure(self)
-	if tower_active:
+	var freeze := int(snapshot.get("defenses", {}).get("freeze_remaining_ticks", 0))
+	if tower_active and freeze > 0:
+		FortressVisuals.frozen_defenses(self, false, true, freeze)
+	elif tower_active:
 		FortressVisuals.tower(self, _elapsed_visual, _tower_flash, detail)
 	# The mount stays on the platform; only the upper weapon aims and recoils.
-	FortressVisuals.ballista(self, _aim_visual_angle, _bow_recoil)
+	FortressVisuals.ballista(self, _aim_visual_angle, _bow_recoil, str(snapshot.get("weapon_id", "basic_bow")), _rail_clear)
 
 func _draw_enemy(enemy: Dictionary) -> void:
 	var position: Vector2 = _creatures.draw_enemy(self, enemy)
@@ -1005,11 +1055,7 @@ func _draw_enemy_health(enemy: Dictionary) -> void:
 	var position: Vector2 = actor["position"]
 	var radius := float(enemy["collision_radius_milli"]) / 1000.0
 	var bar_width := radius * 2.0
-	var art_key := str(actor["definition"]["art"])
-	# Flying wings reach far above the torso; anchor their bar to the body so
-	# it remains associated with the creature throughout the downstroke.
-	var head_height := 0.62 if art_key == "bat" else 0.85
-	var bar_y := position.y + float(CreatureAnimation.SETTINGS[art_key]["floor"]) - float(CreatureAnimation.SETTINGS[art_key]["size"]) * head_height - 8.0
+	var bar_y := position.y + float(actor["bar_offset"])
 	var hp_ratio := float(enemy["hp"]) / maxf(1.0, float(enemy["max_hp"]))
 	var frame := Rect2(position.x - radius - 2, bar_y - 2, bar_width + 4, 10)
 	draw_rect(frame, Color("1b1824"))
@@ -1035,19 +1081,10 @@ func _draw_effect(effect: Dictionary, detail: float) -> void:
 		"defense":
 			FortressVisuals.defense(self, str(effect.get("defense_id", "")), position, progress, detail)
 		"hit":
-			var hit_rays := maxi(3, int(round(6.0 * detail)))
-			var empowered := int(effect.get("flags", 0)) != 0
-			var tint := Color("ffb44e") if empowered else Color("ffedaf")
-			var reach := (36.0 if empowered else 24.0) * (1.0 - progress * 0.4)
-			for ray in range(hit_rays):
-				var direction := Vector2.RIGHT.rotated(float(ray) * TAU / float(hit_rays) + 0.35)
-				draw_line(position + direction * reach * progress, position + direction * reach, Color(tint, 1.0 - progress), 3, true)
+			BoltVisuals.impact(self, effect, progress, detail)
 		"boss_wave":
 			var live_actor: Dictionary = _creatures.actors.get(int(effect.get("entity_id", -1)), {})
-			var cast := effect.duplicate(false)
-			if not live_actor.is_empty():
-				cast["position"] = live_actor["position"]
-			CreatureEffects.special(self, cast, detail)
+			CreatureEffects.special(self, effect, detail, live_actor)
 
 
 func _draw_falling_spells() -> void:

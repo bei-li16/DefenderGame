@@ -192,6 +192,12 @@ func selected() -> String:
 	return _selected_id
 
 
+func reveal_selected() -> void:
+	var scroll := get_parent() as ScrollContainer
+	if scroll != null and _node_buttons.has(_selected_id):
+		scroll.ensure_control_visible(_node_buttons[_selected_id])
+
+
 func _depth_of(upgrade_id: String, by_id: Dictionary, depths: Dictionary) -> int:
 	if depths.has(upgrade_id):
 		return depths[upgrade_id]

@@ -1,6 +1,6 @@
 {
-  "config_version": 14,
-  "ruleset_version": "aegis-windows-fallback-growth-v1",
+  "config_version": 15,
+  "ruleset_version": "aegis-windows-fallback-tactics-v2",
   "source": "Built-in release fallback configuration",
   "simulation_tick_rate": 30,
   "rules": {
@@ -65,6 +65,12 @@
     "wave_gap_ticks": 75,
     "max_active_enemies": 96,
     "composition_pressure_limit": 8,
+    "formations": [
+      {"id": "vanguard", "focus": "fast_raider", "weight_bonus": 10},
+      {"id": "airborne", "focus": "sky_harrier", "weight_bonus": 9},
+      {"id": "phalanx", "focus": "armored_guard", "weight_bonus": 8}
+    ],
+    "block_bonus_pct": 3,
     "normal_pool": [
       {
         "enemy_id": "melee_basic",
@@ -121,6 +127,7 @@
   "weapons": [
     {
       "id": "basic_bow",
+      "boss_mana": 1,
       "name_key": "weapon.basic_bow",
       "description_key": "weapon.basic_bow.desc",
       "unlock_stage": 1,
@@ -139,6 +146,7 @@
     },
     {
       "id": "power_bow",
+      "armor_ignore_pct": 50,
       "name_key": "weapon.power_bow",
       "description_key": "weapon.power_bow.desc",
       "unlock_stage": 5,
@@ -158,6 +166,7 @@
     },
     {
       "id": "hurricane_bow",
+      "flying_bonus_pct": 15,
       "name_key": "weapon.hurricane_bow",
       "description_key": "weapon.hurricane_bow.desc",
       "unlock_stage": 10,
@@ -177,6 +186,7 @@
     },
     {
       "id": "phantom_bow",
+      "pierce_bonus_pct": 10,
       "name_key": "weapon.phantom_bow",
       "description_key": "weapon.phantom_bow.desc",
       "unlock_stage": 15,

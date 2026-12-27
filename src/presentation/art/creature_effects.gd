@@ -7,6 +7,13 @@ const Spell = preload("res://src/presentation/art/spell_visuals.gd")
 const Fortress = preload("res://src/presentation/art/fortress_visuals.gd")
 const Castle = preload("res://src/presentation/art/castle_view.gd")
 const COLORS := {"war_cry": Color("ff9a46"), "frost_nova": Color("92e8ff"), "storm_surge": Color("d59bff")}
+# Normalized mouth, leading fist and club-head locations on each cropped
+# painted cast frame. These follow both the foot pivot and the moving actor.
+const ANCHORS := {
+	"dragon": [Vector2(0.13, 0.30), Vector2(0.24, 0.09), Vector2(0.13, 0.20), Vector2(0.12, 0.46), Vector2(0.11, 0.40), Vector2(0.12, 0.49)],
+	"giant": [Vector2(0.15, 0.83), Vector2(0.33, 0.18), Vector2(0.41, 0.12), Vector2(0.20, 0.91), Vector2(0.18, 0.91), Vector2(0.17, 0.69)],
+	"matron": [Vector2(0.29, 0.27), Vector2(0.23, 0.19), Vector2(0.30, 0.15), Vector2(0.12, 0.53), Vector2(0.16, 0.63), Vector2(0.13, 0.83)]
+}
 
 
 static var _shadow_mesh: ArrayMesh
@@ -37,13 +44,22 @@ static func telegraph(canvas: CanvasItem, actor: Dictionary, detail: float) -> v
 	if not enemy.get("tags", []).has("boss") or actor.get("dead", false):
 		return
 	var charge := Motion.special_windup(enemy)
-	if charge <= 0.0 or float(actor.get("special", 0.0)) > 0.0:
-		return
-	var art := str(Art.creature(enemy)["art"])
+	var echo := int(enemy.get("aftershock_ticks", 0)) > 0
+	var art := str(actor["definition"]["art"])
 	var center := Motion.visual_center(art, actor["position"])
 	var feet := center + Vector2(0, float(Motion.SETTINGS[art]["floor"]))
 	var special := str(enemy.get("special", ""))
 	var tint: Color = COLORS.get(special, Color.WHITE)
+	if actor.has("phase_start"):
+		var burst := clampf((float(actor["age"]) - float(actor["phase_start"])) / 0.62, 0, 1)
+		if burst < 1:
+			canvas.draw_arc(center + Vector2(0, -42), 44 + 143 * burst, 0, TAU, 40, Color(tint, (1 - burst) * 0.8), 5, true)
+			for i in range(8):
+				var direction := Vector2.RIGHT.rotated(i * TAU / 8)
+				var start := center + Vector2(0, -42) + direction * (105 + burst * 67)
+				canvas.draw_line(start, start + direction * 28 * (1 - burst), Color(tint, 1 - burst), 3.0, true)
+	if charge <= 0.0 or (float(actor.get("special", 0.0)) > 0.0 and not echo):
+		return
 	# A small ground seal identifies a cast, rather than washing out the field.
 	var points := PackedVector2Array()
 	for i in range(33):
@@ -51,6 +67,10 @@ static func telegraph(canvas: CanvasItem, actor: Dictionary, detail: float) -> v
 		points.append(feet + Vector2(cos(angle) * 108, sin(angle) * 28))
 	canvas.draw_polyline(points, Color("171225", charge * 0.85), 7, true)
 	canvas.draw_polyline(points, Color(tint, charge * 0.85), 3, true)
+	if echo:
+		for i in range(2):
+			var spark := feet + Vector2((-1 if i == 0 else 1) * 108, 0)
+			arc(canvas, spark, spark + Vector2(0, -46 - charge * 68), charge + i, tint, 0.72, 1.6)
 	# The front arc fills up to the real special trigger. Freezing the
 	# enemy also freezes this arc because charge comes from the model.
 	var filled := mini(32, ceili(charge * 32.0))
@@ -76,12 +96,17 @@ static func accent(canvas: CanvasItem, actor: Dictionary, pose: Dictionary, rect
 	if state == "special_windup":
 		var charge := float(pose["progress"])
 		var element := "fire" if art == "dragon" else ("ice" if art == "giant" else "lightning")
-		var anchor := rect.position + rect.size * (Vector2(0.25, 0.34) if art == "dragon" else Vector2(0.42, 0.22))
+		var anchor: Vector2 = rect.position + rect.size * ANCHORS[art][pose["frame"]]
 		Spell._sprite(canvas, element, 1 if element == "lightning" else 3, anchor, Vector2.ONE * (20 + 34 * charge), Vector2(0.5, 0.5), charge * 0.68)
 	elif art == "mage" and state == "attack_windup":
 		var charge := float(pose["progress"])
 		var flame := str(enemy.get("enemy_id", "")) == "ember_shaman"
 		Spell._sprite(canvas, "fire" if flame else "lightning", 1, rect.position + rect.size * Vector2(0.23, 0.50), Vector2.ONE * (15 + charge * 24), Vector2(0.5, 0.5), charge * 0.78)
+	elif state == "walk" and int(enemy.get("haste_ticks", 0)) > 0:
+		for i in range(2):
+			var p := fposmod(float(actor["clock"]) * 4 + i * 0.5, 1.0)
+			var point: Vector2 = actor["position"] + Vector2(22 + p * 36, 8 + i * 14 - p * 12)
+			canvas.draw_line(point, point + Vector2(19 * (1 - p), 0), Color("ffa453", 1 - p), 2.5, true)
 	elif state == "walk" and art in ["fist", "giant", "dragon"]:
 		var step := fposmod(float(actor["clock"]) * float(Motion.SETTINGS[art]["fps"]) / 3.0, 1.0)
 		if step < 0.3:
@@ -92,6 +117,22 @@ static func accent(canvas: CanvasItem, actor: Dictionary, pose: Dictionary, rect
 static func collapse(canvas: CanvasItem, actor: Dictionary, feet: Vector2, art: String) -> void:
 	var age := float(actor["death"])
 	var boss: bool = actor["enemy"].get("tags", []).has("boss")
+	var source := str(actor.get("damage_source", ""))
+	if age < 0.44 and not source.is_empty():
+		var q := age / 0.44
+		var center: Vector2 = actor["position"]
+		var shards := Color("cce4fb") if art == "fist" else Color("ffba6c")
+		if source == "ice":
+			shards = Color("82eaff")
+		elif source == "lightning":
+			shards = Color("ce9fff")
+		elif source == "poison":
+			shards = Color("aaff73")
+		var motion: Vector2 = actor.get("impact", Vector2.RIGHT) if source == "arrow" else Vector2.UP
+		for i in range(5):
+			var dir := motion.rotated(i * 1.43)
+			var point := center + (dir * (50 + 5 * i) + motion * 19) * q + Vector2(0, q * q * 64 - q * 33)
+			canvas.draw_line(point, point + dir * (9 - q * 6), Color(shards, 1 - q), 2.8, true)
 	var delay := 0.5 if boss else 0.24
 	var p := clampf((age - delay) / 0.6, 0, 1)
 	if p <= 0 or p >= 1:
@@ -114,8 +155,11 @@ static func strike(canvas: CanvasItem, effect: Dictionary, progress: float, deta
 	var center: Vector2 = effect["position"]
 	var art := str(effect.get("art", "snail"))
 	var target := Castle.impact_position(center.y)
-	Fortress.wall_hit(canvas, target, progress)
 	var fade := pow(1 - progress, 2.0)
+	if effect.get("blocked", false):
+		canvas.draw_arc(target, 18 + 24 * progress, -1.23, 1.23, 15, Color("aee6ff", fade), 3, true)
+	else:
+		Fortress.wall_hit(canvas, target, progress)
 	if art == "mage":
 		var flame := str(effect.get("enemy_id", "")) == "ember_shaman"
 		var color := Color("ffb15c") if flame else Color("bdb4ff")
@@ -133,15 +177,22 @@ static func strike(canvas: CanvasItem, effect: Dictionary, progress: float, deta
 		Art.draw_sprite(canvas, Art.region("fortress_fx", Fortress.CHIPS_UV), target + Vector2(15, 7), Vector2(90, 70) * (0.7 + progress * 0.4), 0, Color(0.8, 0.84, 0.87, fade * detail))
 
 
-static func special(canvas: CanvasItem, effect: Dictionary, detail: float) -> void:
+static func special(canvas: CanvasItem, effect: Dictionary, detail: float, actor: Dictionary = {}) -> void:
 	var kind := str(effect["special"])
 	var p := clampf(float(effect["age"]) / float(effect["duration"]), 0, 1)
-	var center: Vector2 = effect["position"]
+	var center: Vector2 = actor["position"] if not actor.is_empty() else effect["position"]
 	var target := Castle.impact_position(center.y)
+	var art := "dragon" if kind == "war_cry" else ("giant" if kind == "frost_nova" else "matron")
+	center = Motion.visual_center(art, center)
+	var frame := 3
+	if not actor.is_empty():
+		var pose := Motion.pose(actor)
+		if pose["state"] == "special":
+			frame = int(pose["frame"])
+	var rect := Motion.rectangle(art, 2, frame, center)
+	var origin: Vector2 = rect.position + rect.size * ANCHORS[art][frame]
 	match kind:
 		"war_cry":
-			center = Motion.visual_center("dragon", center)
-			var origin := center + Vector2(-148, -52)
 			var axis := target - origin
 			var fade := (1 - smoothstep(0.40, 0.69, p)) * minf(1, p * 24 + 0.2)
 			var count := maxi(5, int(clampf(axis.length() / 53.0, 5, 16) * detail))
@@ -154,8 +205,7 @@ static func special(canvas: CanvasItem, effect: Dictionary, detail: float) -> vo
 			Spell._sprite(canvas, "fire", 1, target, Vector2(135, 182), Vector2(0.5, 0.72), fade * 0.85)
 			Fortress.wall_hit(canvas, target, p)
 		"frost_nova":
-			center = Motion.visual_center("giant", center)
-			var feet := center + Vector2(-45, 78)
+			var feet := origin if frame < 5 else center + Vector2(-45, 78)
 			var fade := 1 - smoothstep(0.65, 1, p)
 			Spell._sprite(canvas, "ice", 2, feet, Vector2(310, 106) * (0.7 + p * 0.6), Vector2(0.5, 0.65), fade * 0.78)
 			# Jagged ground fronts spread from the slam; defenses encase on the
@@ -168,13 +218,12 @@ static func special(canvas: CanvasItem, effect: Dictionary, detail: float) -> vo
 				var anchor := feet.lerp(Vector2(290, feet.y + sin(i * 2.6) * 56), t)
 				var scale := sin(minf(1.0, local * 2) * PI * 0.5)
 				Spell._sprite(canvas, "ice", 1, anchor, Vector2(74, 115) * scale, Vector2(0.5, 0.90), fade * 0.76, sin(i * 5.1) * 0.18)
-			for point in Castle.crystal_origins():
-				Spell._sprite(canvas, "ice", 1, point + Vector2(0, 38), Vector2(118, 150), Vector2(0.5, 0.90), fade * 0.8)
 		"storm_surge":
-			center = Motion.visual_center("matron", center)
-			var origin := center + Vector2(-175, -79)
 			var fade := (1 - smoothstep(0.4, 1, p)) * (0.7 + sin(p * 65) * 0.2)
-			arc(canvas, origin, target, p, Color("c697ff"), fade, 4.0)
+			var echo := bool(effect.get("aftershock", false))
+			if echo:
+				arc(canvas, target + Vector2(55, -174), target, p, Color("cdbaff"), fade, 5.0)
+			arc(canvas, origin, target, p, Color("c697ff"), fade, 3.0 if echo else 4.0)
 			# The tentacles feed the club; its head emits the return stroke.
 			for tip in [Vector2(-6, -202), Vector2(113, -190)]:
 				arc(canvas, center + tip, origin, p + tip.x, Color("ce8eff"), fade * 0.5, 1.6)

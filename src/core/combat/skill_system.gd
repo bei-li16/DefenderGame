@@ -227,9 +227,12 @@ static func _apply_status(model, enemy: Dictionary, skill: Dictionary, events: A
 			enemy["slow_ticks"] = maxi(int(enemy.get("slow_ticks", 0)), model._resisted_ticks(enemy, int(skill["slow_duration_ticks"])))
 			enemy["freeze_ticks"] = maxi(int(enemy.get("freeze_ticks", 0)), model._resisted_ticks(enemy, int(skill["freeze_ticks"])))
 			enemy["stun_ticks"] = maxi(int(enemy["stun_ticks"]), int(enemy["freeze_ticks"]))
+			if int(enemy["freeze_ticks"]) > 0:
+				enemy["aftershock_ticks"] = 0
 			model._emit(events, "status", {"entity_id": enemy["entity_id"], "status": "frozen", "ticks": enemy["freeze_ticks"]})
 		"lightning":
 			enemy["stun_ticks"] = maxi(int(enemy["stun_ticks"]), model._resisted_ticks(enemy, int(skill["stun_ticks"])))
 			enemy["attack_cooldown"] = maxi(int(enemy.get("attack_cooldown", 0)), int(enemy["stun_ticks"]))
 			enemy["special_counter"] = 0
+			enemy["aftershock_ticks"] = 0
 			model._emit(events, "status", {"entity_id": enemy["entity_id"], "status": "stunned", "ticks": enemy["stun_ticks"]})

@@ -31,6 +31,9 @@ func _run() -> void:
 		_same_tick_knockback(rules)
 		_defense_order(rules)
 		_restart_bonuses(rules)
+		_bow_traits(rules)
+		_boss_combos(rules)
+		_storm_interrupts(rules)
 		_isolated_snapshots(rules)
 		await _pause_resume(rules)
 	for failure in failures:
@@ -284,6 +287,162 @@ func _restart_bonuses(rules: Dictionary) -> void:
 		and rewards[1] == [20, 2000, 50], "Restart carried over cached rewards or armor")
 
 
+func _fixture(rules: Dictionary, ids: Array, bow: String = "basic_bow", upgrades: Dictionary = {}) -> DefenderRunModel:
+	var model := RunModel.new()
+	model.setup(rules, "stage_001", 19001,
+		{"current_weapon_id": bow, "unlocked_weapons": [bow], "upgrades": upgrades})
+	model.spawn_queue.clear()
+	for id in ids:
+		model.spawn_queue.append({"tick": 1, "enemy_id": id, "y_milli": 480000})
+	model.step([])
+	for i in range(model.enemies.size()):
+		var enemy := model.enemies[i]
+		enemy.x_milli = 600000 + i * 120000
+		enemy.y_milli = 480000
+		enemy.speed_milli_per_tick = 0
+		enemy.patrol_amplitude_milli = 0
+	return model
+
+
+func _events_of(events: Array, kind: String) -> Array:
+	return events.filter(func(event): return event.type == kind)
+
+
+func _bow_traits(rules: Dictionary) -> void:
+	for bow in ["power_bow", "hurricane_bow", "phantom_bow"]:
+		var model := _fixture(rules, ["armored_guard", "sky_harrier", "melee_basic"], bow)
+		var events: Array[Dictionary] = []
+		model._fire_arrow(events)
+		var bolt := model.projectiles[0]
+		bolt.merge({"x_milli": 500000, "y_milli": 480000, "vx_milli": 600000, "vy_milli": 0,
+			"power": false, "fatal": true, "damage": 100, "pierce_remaining": 2,
+			"poison_damage": 7, "poison_duration_ticks": 90, "poison_interval_ticks": 15}, true)
+		model.projectiles = [bolt]
+		for enemy in model.enemies:
+			enemy.hp = 1000
+			enemy.armor = 9
+		Projectiles.update(model, events)
+		var hits := _events_of(events, "hit")
+		_check(hits.size() == 3 and hits[0].weapon_id == bow and hits[0].vx_milli == 600000
+			and hits[0].vy_milli == 0, "Missing hit trajectory or weapon: " + bow)
+		var damage := []
+		for enemy in model.enemies:
+			damage.append(1000 - enemy.hp)
+			_check(enemy.poison_damage == 7 and enemy.armor == 9, "Trait changed poison or armor: " + bow)
+		var expected := {"power_bow": [95, 95, 95], "hurricane_bow": [91, 106, 91], "phantom_bow": [91, 101, 111]}
+		_check(damage == expected[bow], "Incorrect direct damage for %s: %s" % [bow, damage])
+
+	var basic := _fixture(rules, ["ember_warlord"], "basic_bow", {"multiple_arrows": 1})
+	var events: Array[Dictionary] = []
+	basic.mana = basic.max_mana - 3
+	for i in range(2):
+		basic._fire_arrow(events)
+	for i in range(basic.projectiles.size()):
+		# Stagger two overlapping volleys, not just two simultaneous hits.
+		basic.projectiles[i].merge({"x_milli": 600000 - (i % 2) * 200000, "y_milli": 480000,
+			"vx_milli": 100000, "vy_milli": 0}, true)
+	Projectiles.update(basic, events)
+	Projectiles.update(basic, events)
+	_check(_events_of(events, "hit").size() == 4 and basic.mana == basic.max_mana - 1
+		and _events_of(events, "status").size() == 2, "Boss mana must be paid once per volley")
+	basic._fire_arrow(events)
+	basic.mana = basic.max_mana
+	for arrow in basic.projectiles:
+		arrow.merge({"x_milli": 600000, "y_milli": 480000}, true)
+	Projectiles.update(basic, events)
+	_check(basic.mana == basic.max_mana and _events_of(events, "status").size() == 2,
+		"Full mana should not emit a false recovery")
+
+
+func _boss_combos(rules: Dictionary) -> void:
+	for id in ["ember_warlord", "frost_titan", "storm_matron"]:
+		var model := _fixture(rules, ["melee_basic", id, "melee_basic"], "basic_bow", {"wall_armor": 1})
+		var boss := model.enemies[1]
+		boss.hp = int(boss.max_hp) / 2 + 1
+		boss.special_counter = int(boss.special_interval_ticks) - 1
+		var normal := _events_of(model.step([]), "boss_special")
+		_check(normal.size() == 1 and normal[0].boss_phase == 1 and normal[0].aftershock_ticks == 0
+			and normal[0].haste_ticks == 0 and normal[0].freeze_ticks == (90 if id == "frost_titan" else 0),
+			"Phase one should keep the original ability: " + id)
+		boss.hp -= 1
+		boss.special_counter = int(boss.special_interval_ticks) - 2
+		var phase_events := model.step([])
+		_check(_events_of(phase_events, "boss_phase").size() == 1 and _events_of(phase_events, "boss_special").is_empty()
+			and model.presentation_snapshot().enemies[1].boss_phase == 2, "Half HP should change phase once: " + id)
+		var before := model.wall_hp
+		var cast := model.step([])
+		var specials := _events_of(cast, "boss_special")
+		_check(specials.size() == 1 and specials[0].boss_phase == 2 and specials[0].special == boss.special
+			and _events_of(cast, "boss_phase").is_empty() and boss.special_counter == 0, "Phase reset cadence: " + id)
+		match id:
+			"ember_warlord":
+				_check(before - model.wall_hp == 17 and boss.haste_ticks == 0, "War cry armor or self haste")
+				for ally in [model.enemies[0], model.enemies[2]]:
+					_check(ally.haste_ticks == 45, "Rally timer depends on spawn order")
+					ally.speed_milli_per_tick = 1000
+					ally.x_milli = 900000
+				for i in range(46):
+					model.step([])
+				for ally in [model.enemies[0], model.enemies[2]]:
+					_check(ally.x_milli == 842750 and ally.haste_ticks == 0, "Rally must expire after 45 ticks")
+			"frost_titan":
+				_check(model.wall_hp == before and model.presentation_snapshot().defenses.freeze_remaining_ticks == 120
+					and model.defense_cooldowns.magic_tower == 120, "Upgraded freeze must disable defenses for four seconds")
+				model.defense_cooldowns.magic_tower = 150
+				for i in range(120):
+					model.step([])
+				_check(model.snapshot().defenses.freeze_remaining_ticks == 0 and model.defense_cooldowns.magic_tower == 30,
+					"Normal reload must not extend the displayed freeze")
+				model.defense_freeze_ticks = 60
+				model.setup(rules, "stage_001", 19002, {})
+				_check(model.presentation_snapshot().defenses.freeze_remaining_ticks == 0, "Restart inherited a freeze")
+			"storm_matron":
+				_check(before - model.wall_hp == 27 and model.presentation_snapshot().enemies[1].aftershock_ticks == 30,
+					"Missing storm windup or incorrect primary armor")
+				for i in range(29):
+					model.step([])
+				_check(boss.aftershock_ticks == 1 and before - model.wall_hp == 27, "Early storm aftershock")
+				var echo := _events_of(model.step([]), "boss_special")
+				_check(echo.size() == 1 and echo[0].aftershock and echo[0].amount == 15 and before - model.wall_hp == 39
+					and boss.special_counter == 30 and boss.aftershock_ticks == 0, "Echo damage, armor or cadence")
+
+
+func _storm_interrupts(rules: Dictionary) -> void:
+	for action in ["lightning_strike", "glacial_spike", "death"]:
+		var hashes := []
+		for repeat in range(2):
+			var model := _fixture(rules, ["storm_matron"])
+			var boss := model.enemies[0]
+			boss.hp = int(boss.max_hp) / 2
+			boss.special_counter = int(boss.special_interval_ticks) - 1
+			var events := model.step([])
+			var before := model.wall_hp
+			# Time a real cast so its impact reaches the boss on the very
+			# tick when the pending echo would damage the wall.
+			var cast_at := -1
+			if action != "death":
+				cast_at = 30 - int(model.snapshot().skill_definitions[action].fall_ticks)
+			for elapsed in range(1, 30):
+				var commands := []
+				if elapsed == cast_at:
+					commands.append({"type": "cast_skill", "skill_id": action,
+						"x_milli": boss.x_milli, "y_milli": boss.y_milli})
+				events.append_array(model.step(commands))
+			_check(boss.aftershock_ticks == 1, "Pending echo disappeared before impact: " + action)
+			if action == "death":
+				boss.hp = 0
+			events.append_array(model.step([]))
+			if action != "death":
+				_check(boss.aftershock_ticks == 0 and boss.special_counter == (0 if action == "lightning_strike" else 29),
+					"Wrong interrupted timers: " + action)
+			for i in range(35):
+				events.append_array(model.step([]))
+			_check(model.wall_hp == before and _events_of(events, "boss_special").size() == 1,
+				"Cancelled storm still dealt damage: " + action)
+			hashes.append(EventHasher.hash_events(events))
+		_check(hashes[0] == hashes[1], "Fixed-seed boss events changed: " + action)
+
+
 func _isolated_snapshots(rules: Dictionary) -> void:
 	var model := _encounter(rules, 1)
 	var enemy := model.enemies[0]
@@ -307,7 +466,7 @@ func _isolated_snapshots(rules: Dictionary) -> void:
 	for key in ["entity_id", "enemy_id", "name_key", "x_milli", "y_milli", "hp", "max_hp", "tags",
 			"collision_radius_milli", "attack_x_milli", "attack_interval_ticks", "attack_cooldown",
 			"special", "special_interval_ticks", "special_counter", "freeze_ticks", "stun_ticks",
-			"slow_ticks", "slow_permille", "burn_ticks", "poison_ticks"]:
+			"slow_ticks", "slow_permille", "burn_ticks", "poison_ticks", "boss_phase", "aftershock_ticks", "haste_ticks"]:
 		_check(frame.enemies[0].get(key) == enemy[key], "Incorrect presentation field: " + key)
 	frame.enemies[0].tags.append("boss")
 	frame.enemies[0].hp = -1

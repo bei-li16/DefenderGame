@@ -82,6 +82,8 @@ static func spawn_due(model, events: Array[Dictionary]) -> void:
 			"patrol_period_ticks": maxi(1, int(template.get("patrol_period_ticks", 1))),
 			"slow_permille": 1000,
 			"slow_ticks": 0,
+			"haste_ticks": 0,
+			"freeze_ticks": 0,
 			"stun_ticks": 0,
 			"burn_ticks": 0,
 			"burn_interval_ticks": 0,
@@ -95,7 +97,9 @@ static func spawn_due(model, events: Array[Dictionary]) -> void:
 			"special_interval_ticks": int(template.get("special_interval_ticks", 0)),
 			"special_damage": int(template.get("special_damage", 0)) * (damage_scale_permille if bool(model.stage.get("generated", false)) else 1000) / 1000,
 			"special_freeze_ticks": int(template.get("special_freeze_ticks", 75)),
-			"special_counter": 0
+			"special_counter": 0,
+			"boss_phase": 1 if template.get("tags", []).has("boss") else 0,
+			"aftershock_ticks": 0
 		}
 		model.next_entity_id += 1
 		model.enemies.append(enemy)

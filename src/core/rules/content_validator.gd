@@ -6,6 +6,14 @@ const StageCatalog = preload("res://src/core/rules/stage_catalog.gd")
 const ResearchCatalog = preload("res://src/core/rules/research_catalog.gd")
 
 const REQUIRED_UI_KEYS: Array[String] = [
+	"hud.haste_warning", "hud.aftershock_warning", "hud.defense_frozen",
+	"stage.formation.vanguard", "stage.formation.airborne", "stage.formation.phalanx",
+	"stage.block_bonus", "status.veteran", "status.veteran_xp",
+	"research.prerequisite_jump", "research.compare", "bows.choose", "bows.unlocked_hint",
+	"bows.per_bolt", "bows.volley", "bows.rate", "bows.interval", "bows.pierce", "bows.trait", "bows.unlock",
+	"guide.controls", "guide.control", "guide.bosses", "guide.basics.aim", "guide.basics.spells", "guide.basics.research",
+	"guide.control.fire", "guide.control.ice", "guide.control.lightning", "guide.bosses.intro",
+	"guide.bosses.dragon", "guide.bosses.giant", "guide.bosses.matron",
 	"menu.tactics", "menu.tactics.fire", "menu.tactics.ice", "menu.tactics.lightning",
 	"hud.tactical", "hud.cast_hint", "hud.cast_cancel",
 	"research.endless_growth", "research.endless_damage", "research.finite_growth", "research.defense_stats", "research.endless_short", "research.secondary_cap",
@@ -241,8 +249,14 @@ static func validate(config: Dictionary) -> Array[Dictionary]:
 	var agility := AttackCatalog.find(config, "agility")
 	var last_agility := maxi(0, int(agility.get("max_level", 0)) - 1)
 	var penultimate_bonus := ResearchCatalog.add_scaled(0, int(agility.get("effect_per_level", 0)), last_agility)
+	var traits := {"basic_bow": "boss_mana", "power_bow": "armor_ignore_pct", "hurricane_bow": "flying_bonus_pct", "phantom_bow": "pierce_bonus_pct"}
 	for index in range(weapons.size()):
 		var weapon: Dictionary = _as_dictionary(weapons[index])
+		var trait_key := str(traits.get(weapon.get("id", ""), ""))
+		if not trait_key.is_empty():
+			_require_positive_int(weapon, trait_key, errors, "weapons[%d]." % index)
+			if int(weapon.get(trait_key, 0)) > 100:
+				_add_error(errors, "weapons[%d].%s" % [index, trait_key], "out_of_range")
 		for field in ["damage", "interval_ticks", "min_interval_ticks", "projectile_speed_milli_per_tick"]:
 			_require_positive_int(weapon, field, errors, "weapons[%d]." % index)
 		if int(weapon.get("min_interval_ticks", 0)) > int(weapon.get("interval_ticks", 0)):
@@ -452,6 +466,23 @@ static func _validate_endless(config: Dictionary, enemy_ids: Array[String], boss
 			_add_error(errors, "endless_stages.normal_pool", "non_positive_late_weight")
 	if seen.size() != enemy_ids.size() - boss_ids.size():
 		_add_error(errors, "endless_stages.normal_pool", "must_include_every_normal_type")
+	var formations := _as_array(rules.get("formations", []))
+	var focus_by_id := {"vanguard": "fast_raider", "airborne": "sky_harrier", "phalanx": "armored_guard"}
+	for entry in formations:
+		var formation := _as_dictionary(entry)
+		var id := str(formation.get("id", ""))
+		var focus := str(formation.get("focus", ""))
+		if not seen.has(focus) or focus_by_id.get(id, "") != focus:
+			_add_error(errors, "endless_stages.formations", "invalid_formation")
+		focus_by_id.erase(id)
+		_require_positive_int(formation, "weight_bonus", errors, "endless_stages.formations.")
+		if int(formation.get("weight_bonus", 0)) > 25:
+			_add_error(errors, "endless_stages.formations.weight_bonus", "out_of_range")
+	if not focus_by_id.is_empty() or formations.size() != 3:
+		_add_error(errors, "endless_stages.formations", "requires_three_formations")
+	_require_positive_int(rules, "block_bonus_pct", errors, "endless_stages.")
+	if int(rules.get("block_bonus_pct", 0)) > 10:
+		_add_error(errors, "endless_stages.block_bonus_pct", "out_of_range")
 	var scaling := _as_dictionary(rules.get("enemy_scaling", {}))
 	for field in ["hp_per_pressure", "hp_per_power", "damage_per_pressure", "damage_per_power", "speed_per_pressure", "max_speed_permille", "reward_per_pressure", "xp_per_pressure"]:
 		_require_positive_int(scaling, field, errors, "endless_stages.enemy_scaling.")
@@ -469,6 +500,9 @@ static func _validate_endless(config: Dictionary, enemy_ids: Array[String], boss
 static func validate_localization(localization: Dictionary, config: Dictionary) -> Array[Dictionary]:
 	var errors: Array[Dictionary] = []
 	var required_keys: Array[String] = REQUIRED_UI_KEYS.duplicate()
+	for bow_id in ["basic_bow", "power_bow", "hurricane_bow", "phantom_bow"]:
+		for prefix in ["bows.trait.", "bows.situation.", "bows.advice."]:
+			required_keys.append(prefix + bow_id)
 	for collection_name in ["weapons", "skills", "enemies", "upgrades", "stages", "honors"]:
 		for item_value in _as_array(config.get(collection_name, [])):
 			var item: Dictionary = _as_dictionary(item_value)

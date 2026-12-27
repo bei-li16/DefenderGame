@@ -830,6 +830,14 @@ func _test_progression_and_battle_record(source_config: Dictionary) -> void:
 	_expect(int(mid_level.get("into_level", 0)) == 50 and int(mid_level.get("needed", 0)) == 200, "level 2 bar shows 50/200")
 	var capped: Dictionary = Progression.level_progress(source_config, 10000000)
 	_expect(int(capped.get("level", 0)) == int(Progression.MAX_LEVEL), "xp beyond the curve caps at max level")
+	var threshold := (Progression.MAX_LEVEL - 1) * Progression.MAX_LEVEL / 2 * Progression.level_base_xp(source_config)
+	var per_rank := Progression.xp_to_next(source_config, Progression.MAX_LEVEL)
+	var at_cap := Progression.level_progress(source_config, threshold)
+	var ranked := Progression.level_progress(source_config, threshold + per_rank * 3 + 12)
+	_expect(at_cap["rank"] == 0 and at_cap["into_level"] == 0, "level 99 starts the first veteran progress bar")
+	_expect(ranked["rank"] == 3 and ranked["into_level"] == 12 and ranked["needed"] == per_rank, "existing XP converts to ranks without save migration")
+	var extreme := Progression.level_progress(source_config, Progression.MAX_SAFE_INTEGER)
+	_expect(extreme["rank"] * per_rank + extreme["into_level"] + threshold == Progression.MAX_SAFE_INTEGER, "veteran rank calculation preserves the maximum exact XP total")
 	# The curve is data-driven (FR-080): a config base of 50 halves every step.
 	var tuned_rules: Dictionary = source_config.duplicate(true)
 	tuned_rules["player"] = {"level_base_xp": 50}

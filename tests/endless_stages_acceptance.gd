@@ -23,6 +23,7 @@ func _run() -> void:
 	app.set_process(false)
 	config = app.get("content").rules
 	_check_generation()
+	_check_formations()
 	_check_validation()
 	_check_spawn_delivery()
 	_check_rewards_and_saves()
@@ -97,8 +98,39 @@ func _check_generation() -> void:
 	_expect(Validator.validate(fallback).is_empty() and fallback["endless_stages"] == config["endless_stages"] and StageCatalog.resolve(fallback, "stage_1000") == StageCatalog.resolve(config, "stage_1000"), "release fallback produces identical endless stages")
 
 
+func _check_formations() -> void:
+	var baseline := config.duplicate(true)
+	baseline["endless_stages"]["formations"] = []
+	baseline["endless_stages"]["block_bonus_pct"] = 0
+	for number in [31, 33, 34, 36, 37, 39, 40, 41, 100, 1000000, StageCatalog.MAX_STAGE_NUMBER]:
+		var stage := StageCatalog.describe(config, number)
+		var base := StageCatalog.describe(baseline, number)
+		var block := ((int(number) - 1) % 10) / 3
+		var formation := str(["vanguard", "airborne", "phalanx", ""][block])
+		_expect(stage["formation"] == formation and stage["clear_bonus_pct"] == block * 3, "formation and bonus on stage %d" % number)
+		for currency in ["coins", "xp"]:
+			var amount := int(base["clear_reward"][currency])
+			_expect(stage["clear_reward"][currency] == amount * (100 + block * 3) / 100, "clear bonus applied once to %s, stage %d" % [currency, number])
+		var mix := StageCatalog.composition(config, number, 180)
+		var previous := StageCatalog.composition(baseline, number, 180)
+		if block == 3:
+			_expect(mix == previous, "boss retains the regular escort mix")
+		else:
+			var focus := str(["fast_raider", "sky_harrier", "armored_guard"][block])
+			_expect(mix[focus] > previous[focus], "more %s in %s" % [focus, formation])
+	_expect(StageCatalog.resolve(config, "stage_030") == StageCatalog.resolve(baseline, "stage_030"), "the authored opening keeps its complete plan and rewards")
+	for entry in config["weapons"]:
+		var invalid := config.duplicate(true)
+		for field in ["boss_mana", "armor_ignore_pct", "flying_bonus_pct", "pierce_bonus_pct"]:
+			if entry.has(field):
+				invalid["weapons"][config["weapons"].find(entry)][field] = 101
+				_expect(not Validator.validate(invalid).is_empty(), "reject unbounded weapon trait " + field)
+
+
 func _check_validation() -> void:
 	for mutation in [
+		{"formations": []}, {"block_bonus_pct": 101},
+		{"formations": [{"id": "airborne", "focus": "frost_titan", "weight_bonus": 1}]},
 		{"boss_interval": 5}, {"boss_rotation": ["melee_basic"]}, {"boss_rotation": ["ember_warlord", "ember_warlord", "storm_matron"]},
 		{"authored_stage_count": 29}, {"pressure_stage_span": 0}, {"max_active_enemies": 10000},
 		{"normal_pool": [{"enemy_id": "ember_warlord", "base_weight": 1, "weight_per_pressure": 0}]},
@@ -211,11 +243,22 @@ func _check_ui() -> void:
 	for locale in ["zh_CN", "en_US"]:
 		app.get("settings")["language"] = locale
 		app.set("profile", _profile(45))
+		app.get("profile")["xp"] = 485100 + 9900 * 2 + 7
+		menu.call("_refresh_header")
+		menu.call("_show_main_navigation")
+		await _frames()
+		var briefing := menu.find_child("StageBriefing", true, false) as Label
+		var boss_hint := menu.find_child("NextBossHint", true, false) as Label
+		_expect(briefing.text.contains(app.call("text", "stage.formation.airborne")) and briefing.text.contains("+3%"), locale + " formation and actual reward bonus in briefing")
+		_expect(boss_hint.text.contains(app.call("text", "enemy.frost_boss")), locale + " preview names the next boss")
+		_expect(menu.get("_xp_label").text == app.call("text", "status.veteran") % "2" and menu.get("_xp_bar").value == 7, locale + " veteran rank and XP remainder are visible")
+		await _capture("veteran-" + locale)
 		menu.call("_show_stage_select")
 		await _frames()
 		var grid := menu.find_child("StageGrid", true, false) as GridContainer
 		_expect(grid.get_child_count() == 20 and menu.find_child("Stage_041", true, false) == null and menu.find_child("Stage_41", true, false) != null, locale + " picker generates only its 20-stage current page")
 		_expect(not (menu.find_child("Stage_45", true, false) as Button).disabled and (menu.find_child("Stage_46", true, false) as Button).disabled, locale + " picker preserves the unlock boundary beyond stage 30")
+		_expect((menu.find_child("Stage_45", true, false) as Button).text.contains("+3%") and (menu.find_child("Stage_50", true, false) as Button).text.contains("+9%"), locale + " picker includes correct reward block percentages")
 		_expect((menu.find_child("Stage_50", true, false) as Button).text.contains(app.call("text", "common.boss")) and not (menu.find_child("Stage_49", true, false) as Button).text.contains("⚠"), locale + " only tenth-stage cards show Boss")
 		await _capture("stages-41-60-" + locale)
 		(menu.find_child("StageScroll", true, false) as ScrollContainer).ensure_control_visible(menu.find_child("Stage_50", true, false))
@@ -272,6 +315,8 @@ func _check_ui() -> void:
 func _capture(label: String) -> void:
 	if DisplayServer.get_name().contains("headless") or not OS.get_cmdline_user_args().has("--capture"):
 		return
+	# Result screens sleep until something changes. Ask for one capture frame.
+	RenderingServer.force_draw.call_deferred()
 	await RenderingServer.frame_post_draw
 	var directory := "res://Builds/endless-stages-review"
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(directory))

@@ -200,8 +200,89 @@ func _check_gameplay() -> void:
 		viewport.size = Vector2i(1280, 720)
 		await _capture(id + "-wall-special-720p")
 		viewport.size = Vector2i(1920, 1080)
+	await _check_phase_feedback()
 	game.free()
 	viewport.free()
+
+
+func _check_phase_feedback() -> void:
+	var hud: Control = game.get("_hud")
+	var title: Label = hud.get("_boss_name")
+	var panel: Control = hud.get("_boss_panel")
+	sample["defenses"] = {"lava_moat_level": 4, "magic_tower_level": 4, "freeze_remaining_ticks": 0}
+	for id in ["ember_warlord", "frost_titan", "storm_matron"]:
+		var boss := _enemy(id, 55)
+		boss["boss_phase"] = 2
+		boss["special_counter"] = int(boss["special_interval_ticks"]) - 6
+		_set_enemies([boss])
+		game.call("_on_events", [{"type": "boss_phase", "entity_id": 55, "boss_phase": 2}])
+		var actor: Dictionary = game.get("_creatures").actors[55]
+		_expect(title.text.contains("Ⅱ") and title.text.contains("0.2"), id + " phase and final warning tenths")
+		_expect(Motion.pose(actor)["state"] == "special_windup" and Motion.pose(actor)["frame"] == 2, id + " last windup frame")
+		game.call("_process", 0.2)
+		await _capture(id + "-phase-two")
+		_expect(panel.size.x <= 560 and not panel.get_global_rect().intersects(hud.get("feedback_label").get_global_rect()), id + " warning stays in the existing boss banner")
+		boss["special_counter"] = 0
+		boss["aftershock_ticks"] = 30 if id == "storm_matron" else 0
+		var cast := {"type": "boss_special", "entity_id": 55, "special": boss["special"], "boss_phase": 2, "aftershock_ticks": boss["aftershock_ticks"]}
+		game.call("_on_events", [cast])
+		sample["enemies"] = [boss]
+		if id == "frost_titan":
+			sample["defenses"]["freeze_remaining_ticks"] = 120
+		if id == "ember_warlord":
+			var ally := _enemy("armored_guard", 72)
+			ally["haste_ticks"] = 45
+			ally["x_milli"] = 750000
+			sample["enemies"].append(ally)
+		game.call("_on_snapshot", sample)
+		_expect(Motion.pose(actor)["frame"] == 3, id + " release uses contact frame")
+		game.call("_process", 0.16)
+		await _capture(id + "-phase-two-release")
+		if id == "storm_matron":
+			boss["aftershock_ticks"] = 9
+			game.call("_on_snapshot", sample)
+			game.call("_process", 0.57)
+			_expect(Motion.pose(actor)["state"] == "special_windup" and title.text.contains("0.3"), "storm echo has its own warning and raised club")
+			await _capture("storm-echo-warning")
+			boss["aftershock_ticks"] = 0
+			boss["stun_ticks"] = 15
+			game.call("_on_snapshot", sample)
+			_expect(Motion.pose(actor)["state"] != "special_windup" and not title.text.contains("0.3"), "stun clears the echo pose and countdown")
+			boss["stun_ticks"] = 0
+			game.call("_on_snapshot", sample)
+			cast["aftershock_ticks"] = 0
+			cast["aftershock"] = true
+			game.call("_on_events", [cast])
+			game.call("_process", 0.09)
+			_expect(game.get("effects").back()["aftershock"], "confirmed echo releases a second stroke")
+			await _capture("storm-echo-release")
+		elif id == "frost_titan":
+			game.call("_process", 1.55)
+			sample["defenses"]["freeze_remaining_ticks"] = 69
+			game.call("_on_snapshot", sample)
+			_expect(title.text.contains("2.3") and game.get("effects").is_empty(), "freeze outlives the impact and reflects actual defense state")
+			viewport.size = Vector2i(1280, 720)
+			await _capture("frost-defenses-still-frozen-720p")
+			viewport.size = Vector2i(1920, 1080)
+			sample["defenses"]["freeze_remaining_ticks"] = 0
+			game.call("_on_snapshot", sample)
+			_expect(not title.text.contains("2.3"), "defense thaw removes warning")
+			await _capture("frost-defenses-thawed")
+		else:
+			var ally: Dictionary = game.get("_creatures").actors[72]
+			var initial := float(ally["clock"])
+			game.call("_process", 0.2)
+			_expect(is_equal_approx(float(ally["clock"]) - initial, 0.25), "war cry visibly accelerates allied movement")
+	_set_enemies([_enemy("armored_guard", 32)])
+	game.call("_on_events", [{"type": "hit", "entity_id": 32, "vx_milli": 44000, "vy_milli": 0, "power": true}])
+	_expect(game.get("effects")[0]["armored"], "armor uses metal fragments")
+	game.call("_process", 0.04)
+	await _capture("guard-heavy-impact")
+	game.call("_on_events", [{"type": "death", "entity_id": 32}])
+	sample["enemies"] = []
+	game.call("_on_snapshot", sample)
+	game.call("_process", 0.18)
+	await _capture("guard-heavy-collapse")
 
 
 func _set_enemies(enemies: Array) -> void:

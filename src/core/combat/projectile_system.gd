@@ -73,12 +73,30 @@ static func update(model, events: Array[Dictionary]) -> void:
 
 static func _apply_hit(model, hit: Dictionary, projectile: Dictionary, events: Array[Dictionary]) -> void:
 	var enemy: Dictionary = hit.enemy
+	var weapon_id := str(projectile.get("weapon_id", model.weapon_id))
+	var damage := int(projectile["damage"])
+	# Fatal damage is fixed at launch. Conditional traits modify this direct
+	# hit only, leaving poison, other arrows and the target's armor unchanged.
+	match weapon_id:
+		"power_bow":
+			# The normal damage path subtracts all armor. Offset only the
+			# ignored part so the common min-damage/kill handling still runs.
+			damage += int(enemy.get("armor", 0)) * int(projectile.get("armor_ignore_pct", 0)) / 100
+		"hurricane_bow":
+			if enemy["tags"].has("flying"):
+				damage += damage * int(projectile.get("flying_bonus_pct", 0)) / 100
+		"phantom_bow":
+			var prior := mini(2, projectile.get("hit_entity_ids", NO_TARGETS).size())
+			damage += damage * prior * int(projectile.get("pierce_bonus_pct", 0)) / 100
 	model._emit(events, "hit", {
 		"projectile_id": projectile["entity_id"], "entity_id": enemy["entity_id"],
 		"x_milli": hit.x_milli, "y_milli": hit.y_milli,
+		"vx_milli": projectile["vx_milli"], "vy_milli": projectile["vy_milli"], "weapon_id": weapon_id,
 		"fatal": projectile["fatal"], "power": projectile["power"]
 	})
-	model._apply_enemy_damage(enemy, int(projectile["damage"]), "arrow", events)
+	model._apply_enemy_damage(enemy, damage, "arrow", events)
+	if weapon_id == "basic_bow" and int(projectile.get("boss_mana", 0)) > 0 and enemy["tags"].has("boss"):
+		_restore_volley_mana(model, enemy, projectile, events)
 	apply_poison(model, enemy, projectile, events)
 	if bool(projectile["power"]):
 		var resistance := clampi(int(enemy.get("knockback_resistance_permille", 0)), 0, 1000)
@@ -88,6 +106,22 @@ static func _apply_hit(model, hit: Dictionary, projectile: Dictionary, events: A
 			int(enemy["attack_x_milli"]),
 			int(model.config["world"]["enemy_spawn_x_milli"])
 		)
+
+
+static func _restore_volley_mana(model, enemy: Dictionary, projectile: Dictionary, events: Array[Dictionary]) -> void:
+	# Consume this volley's single chance, even at full mana. Keeping the
+	# marker on live bolts bounds its lifetime and allows overlapping volleys.
+	var gain := mini(int(projectile["boss_mana"]), int(model.max_mana) - int(model.mana))
+	var volley_id := int(projectile["volley_id"])
+	for bolt in model.projectiles:
+		if bolt.get("volley_id", -1) == volley_id:
+			bolt["boss_mana"] = 0
+	if gain > 0:
+		model.mana += gain
+		model._emit(events, "status", {
+			"status": "boss_mana", "mana": model.mana, "amount": gain,
+			"entity_id": enemy["entity_id"], "projectile_id": projectile["entity_id"]
+		})
 
 
 static func apply_poison(model, enemy: Dictionary, projectile: Dictionary, events: Array[Dictionary]) -> void:

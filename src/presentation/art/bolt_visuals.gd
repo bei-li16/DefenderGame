@@ -3,6 +3,7 @@ extends RefCounted
 ## combat flags never select or tint a different bolt.
 const Art = preload("res://src/presentation/art/game_art.gd")
 const ROWS := {"basic_bow": 0, "power_bow": 1, "hurricane_bow": 2, "phantom_bow": 3}
+const COLORS := {"basic_bow": Color("ffce66"), "power_bow": Color("ff5c32"), "hurricane_bow": Color("65f387"), "phantom_bow": Color("5adfff")}
 const WIDTH := 96.0
 # Measured transparent gutters and opaque head tips in the 1536x1024 source.
 # The authored rows are uneven; equal-quarter slicing would clip the fins.
@@ -35,9 +36,39 @@ static func sprite(weapon: String) -> AtlasTexture:
 static func draw(canvas: CanvasItem, projectile: Dictionary, fallback: String = "basic_bow") -> void:
 	var position := Vector2(float(projectile["x_milli"]), float(projectile["y_milli"])) / 1000.0
 	var velocity := Vector2(float(projectile["vx_milli"]), float(projectile["vy_milli"]))
-	var weapon := weapon_key(projectile, fallback)
+	draw_at_tip(canvas, weapon_key(projectile, fallback), position, velocity.angle())
+
+
+static func draw_at_tip(canvas: CanvasItem, weapon: String, tip: Vector2, heading: float, scale: float = 1.0, opacity: float = 1.0) -> void:
 	var asset := sprite(weapon)
-	var row := int(ROWS[weapon])
+	var row := int(ROWS.get(weapon, 0))
 	var tip_offset: Vector2 = _tip_offsets[row]
-	var angle := velocity.angle() + PI
-	Art.draw_sprite(canvas, asset, position - tip_offset.rotated(angle), _dimensions[row], angle)
+	var angle := heading + PI
+	Art.draw_sprite(canvas, asset, tip - tip_offset.rotated(angle) * scale, _dimensions[row] * scale, angle, Color(Color.WHITE, opacity))
+
+
+static func impact(canvas: CanvasItem, effect: Dictionary, progress: float, detail: float) -> void:
+	var center: Vector2 = effect["position"]
+	var axis: Vector2 = effect["direction"]
+	var flags := int(effect["flags"])
+	var critical := (flags & 1) != 0
+	var heavy := (flags & 2) != 0
+	var armor := bool(effect["armored"])
+	var color: Color = COLORS.get(effect["weapon_id"], COLORS["basic_bow"])
+	var reach := (48.0 if heavy else 31.0) * (1.3 if critical else 1.0)
+	var fade := 1.0 - progress
+	var core := maxf(0.0, 1.0 - progress * 3.0)
+	if core > 0:
+		canvas.draw_circle(center, (11.0 if critical else 7.0) * core, Color(color, core * 0.7))
+		canvas.draw_line(center - axis * 16 * core, center + axis * 7, Color(1, 0.98, 0.82, core), 3.0, true)
+	if heavy:
+		var facing := axis.angle() + PI
+		canvas.draw_arc(center, 7 + 28 * progress, facing - 1.2, facing + 1.2, 12, Color(color, fade), 2.5, true)
+	var count := maxi(3, int((9 if critical else 6) * detail))
+	for i in range(count):
+		var direction := -axis.rotated(lerpf(-1.38, 1.38, float(i) / (count - 1)))
+		var span := reach * (0.76 + 0.24 * cos(i * 3.7))
+		var front := center + direction * span * (1.0 - fade * fade) + Vector2(0, 14 * progress * progress)
+		var tint := Color("fff3bf") if armor and i % 2 == 0 else color
+		var length := (16.0 if armor else 9.0) * fade
+		canvas.draw_line(front, front + direction * length, Color(tint, fade), 1.7 if armor else 2.8, true)

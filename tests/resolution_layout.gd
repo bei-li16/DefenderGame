@@ -143,6 +143,7 @@ func _check_scene(scene: PackedScene, scene_name: String, viewport_size: Vector2
 			["_show_settings", "settings"],
 			["_show_honors", "honors"],
 			["_show_save_data", "saves"],
+			["_show_bow_comparison", "bow-comparison"],
 			["_show_tutorial", "tutorial"]
 		]:
 			if view.size() == 3:
