@@ -95,10 +95,14 @@ static func prepare() -> void:
 	_platform_mesh = _mesh(data)
 	var vertices := PackedVector3Array()
 	var uvs := PackedVector2Array()
+	# Match the wall's 1024 px import limit without synchronously loading
+	# the tower texture while the main menu is preparing this mesh.
+	var imported := (TOWER_SOURCE_SIZE * (1024.0 / TOWER_SOURCE_SIZE.y)).floor()
+	var uv_scale := Art.content_uv_scale(imported)
 	for point in TOWER_OUTLINE:
 		var local: Vector2 = point - TOWER_SOCKET_SOURCE
 		vertices.append(Vector3(local.x, local.y, 0))
-		uvs.append(point / TOWER_SOURCE_SIZE)
+		uvs.append(point / TOWER_SOURCE_SIZE * uv_scale)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices

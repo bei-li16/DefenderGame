@@ -6,6 +6,7 @@ const Progression = preload("res://src/core/rules/progression.gd")
 
 const SkillCatalog = preload("res://src/core/rules/skill_catalog.gd")
 const AttackCatalog = preload("res://src/core/rules/attack_catalog.gd")
+const Art = preload("res://src/presentation/art/game_art.gd")
 
 signal initialization_finished(ok: bool, error: Dictionary)
 signal profile_changed(profile: Dictionary)
@@ -39,6 +40,7 @@ var initialization_error: Dictionary = {}
 var audio: DefenderProceduralAudio
 var _battlefield_visible := false
 const GAMEPLAY_PATH := "res://scenes/gameplay.tscn"
+var _menu_scene: PackedScene
 var _gameplay_scene: PackedScene
 var _loading_gameplay := false
 
@@ -68,6 +70,7 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	# Closing the app during prefetch skips the menu's next poll.
 	_finish_scene_load()
+	Art.finish_warmup()
 
 
 func _notification(what: int) -> void:
@@ -297,10 +300,19 @@ func start_stage(stage_id: String, run_seed: int = 0) -> Dictionary:
 
 
 func return_to_menu(destination: String = "") -> void:
+	# Overlap the single pending backdrop read with saving and scene setup.
+	# The first draw joins this request. Never keep a second full-screen
+	# painting resident for the duration of the battle.
+	if not DisplayServer.get_name().contains("headless"):
+		Art.warm_texture("menu")
 	menu_destination = destination
 	_flush_playtime()
 	get_tree().paused = false
-	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+	# Cache only the scene definition. Each visit still builds a fresh menu
+	# from the active slot, language, destination and research selection.
+	if _menu_scene == null:
+		_menu_scene = load("res://scenes/main_menu.tscn")
+	get_tree().change_scene_to_packed(_menu_scene)
 
 
 func save_slot_summaries() -> Array:

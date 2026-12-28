@@ -34,6 +34,7 @@ $requiredTests = @(
     'res://tests/endless_research_acceptance.gd',
     'res://tests/attack_research_acceptance.gd',
     'res://tests/bolt_presentation_acceptance.gd',
+    'res://tests/combat_draw_acceptance.gd',
     'res://tests/weapon_forge_acceptance.gd',
     'res://tests/skill_interaction_acceptance.gd',
     'res://tests/presentation_polish_acceptance.gd',

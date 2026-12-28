@@ -6,6 +6,8 @@ static var _icons: Dictionary = {}
 
 
 static func create() -> Theme:
+	if _icons.is_empty():
+		_prepare_icons()
 	var theme := Theme.new()
 	theme.default_font_size = 22
 	theme.set_color("font_color", "Label", Color("edece1"))
@@ -42,25 +44,27 @@ static func create() -> Theme:
 		theme.set_stylebox("slider", type, rail)
 		theme.set_stylebox("grabber_area", type, active_rail)
 		theme.set_stylebox("grabber_area_highlight", type, inset(Color("a9cdb8"), 3))
-		theme.set_icon("grabber", type, _small_icon("coin", 24))
-		theme.set_icon("grabber_highlight", type, _small_icon("coin", 28))
+		if _icons.has("coin24"):
+			theme.set_icon("grabber", type, _icons["coin24"])
+			theme.set_icon("grabber_highlight", type, _icons["coin28"])
 	for type in ["HScrollBar", "VScrollBar"]:
 		theme.set_stylebox("scroll", type, inset(Color("101713"), 2))
 		theme.set_stylebox("grabber", type, inset(Color("64766c"), 4))
 		theme.set_stylebox("grabber_highlight", type, inset(Color("95a894"), 4))
 		theme.set_stylebox("grabber_pressed", type, inset(Color("bbab74"), 4))
-		theme.set_icon("increment", type, _blank_icon())
-		theme.set_icon("decrement", type, _blank_icon())
+		theme.set_icon("increment", type, _icons["blank"])
+		theme.set_icon("decrement", type, _icons["blank"])
 	for type in ["CheckButton", "CheckBox"]:
 		theme.set_color("font_color", type, Color("edece1"))
 		theme.set_stylebox("normal", type, empty(4))
 		theme.set_stylebox("hover", type, empty(4))
 		theme.set_stylebox("pressed", type, empty(4))
 		theme.set_stylebox("focus", type, focus_box())
-		for state in ["on", "checked"]:
-			theme.set_icon(state, type, _small_icon("check", 32))
-		for state in ["off", "unchecked"]:
-			theme.set_icon(state, type, _small_icon("close", 32))
+		if _icons.has("check32"):
+			for state in ["on", "checked"]:
+				theme.set_icon(state, type, _icons["check32"])
+			for state in ["off", "unchecked"]:
+				theme.set_icon(state, type, _icons["close32"])
 	var separator := StyleBoxLine.new()
 	separator.color = Color("5f675a")
 	separator.thickness = 1
@@ -148,14 +152,21 @@ static func meter_fill(color: Color) -> StyleBoxTexture:
 	return style
 
 
-static func _small_icon(key: String, side: int) -> Texture2D:
-	var id := key + str(side)
-	if not _icons.has(id):
-		var image := Assets.icon(key).get_image()
-		image.resize(side, side, Image.INTERPOLATE_LANCZOS)
-		_icons[id] = ImageTexture.create_from_image(image)
-	return _icons[id]
-
-
-static func _blank_icon() -> Texture2D:
-	return ImageTexture.create_from_image(Image.create(1, 1, false, Image.FORMAT_RGBA8))
+static func _prepare_icons() -> void:
+	# AtlasTexture.get_image reads its entire source before cropping. Read it
+	# once, decompress before cropping, then retain only the small GPU icons.
+	_icons["blank"] = ImageTexture.create_from_image(Image.create(1, 1, false, Image.FORMAT_RGBA8))
+	var coin := Assets.icon("coin") as AtlasTexture
+	var sheet := coin.atlas.get_image()
+	if sheet == null or sheet.is_empty() or (sheet.is_compressed() and sheet.decompress() != OK):
+		# Leave grabbers and toggles unset so the engine's default theme
+		# supplies visible controls even if a driver cannot read the sheet.
+		push_warning("Cannot read the UI symbol atlas. Using default control icons.")
+		return
+	for key in ["coin", "check", "close"]:
+		var icon := Assets.icon(key) as AtlasTexture
+		for side in ([24, 28] if key == "coin" else [32]):
+			var id: String = key + str(side)
+			var image := sheet.get_region(Rect2i(icon.region))
+			image.resize(side, side, Image.INTERPOLATE_LANCZOS)
+			_icons[id] = ImageTexture.create_from_image(image)

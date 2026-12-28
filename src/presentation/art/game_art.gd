@@ -120,12 +120,19 @@ static func region(key: String, uv: Rect2) -> AtlasTexture:
 	return cells[uv]
 
 
+static func content_uv_scale(logical: Vector2) -> Vector2:
+	# BC7 stores complete 4x4 blocks. The last row/column can have padding
+	# beyond the logical PNG size, which must not shift the artwork.
+	return logical / ((logical / 4.0).ceil() * 4.0)
+
+
 static func cover(canvas: CanvasItem, key: String, destination: Rect2, tint: Color = Color.WHITE) -> void:
 	var asset := texture(key)
 	var source_size := asset.get_size()
 	var scale_factor := maxf(destination.size.x / source_size.x, destination.size.y / source_size.y)
 	var crop_size := destination.size / scale_factor
-	canvas.draw_texture_rect_region(asset, destination, Rect2((source_size - crop_size) * 0.5, crop_size), tint)
+	var scale := content_uv_scale(source_size)
+	canvas.draw_texture_rect_region(asset, destination, Rect2((source_size - crop_size) * 0.5 * scale, crop_size * scale), tint)
 
 
 static func draw_sprite(canvas: CanvasItem, asset: Texture2D, center: Vector2, dimensions: Vector2, angle: float = 0.0, tint: Color = Color.WHITE) -> void:

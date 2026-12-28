@@ -32,8 +32,21 @@ if (!$config.Contains($app) -or !$config.Contains('run/main_scene="res://scenes/
 }
 [IO.File]::WriteAllText($path, $config.Replace($app, ($app + [Environment]::NewLine + 'StabilityProbe="*res://release_stability.gd"')))
 & $GodotConsole --headless --path $project --import *> "$out\import.log"
-if ($LASTEXITCODE -or (Select-String -LiteralPath "$out\import.log" -Pattern 'SCRIPT ERROR|^ERROR:' -Quiet)) {
-    throw "Import failed. Check $out\import.log"
+$importExit = $LASTEXITCODE
+$importLog = "$out\import.log"
+$errorPattern = 'SCRIPT ERROR|^ERROR:|crash|FATAL'
+# Some Windows cold imports finish both asset and editor setup, then return
+# nonzero with no error output. Only retry that specific case. Keep both logs.
+if ($importExit -and !(Select-String -LiteralPath $importLog -Pattern $errorPattern -Quiet) -and
+    (Select-String -LiteralPath $importLog -SimpleMatch '[ DONE ] reimport' -Quiet) -and
+    (Select-String -LiteralPath $importLog -SimpleMatch '[ DONE ] loading_editor_layout' -Quiet)) {
+    Write-Warning "Completed cold import exited with code $importExit. Verifying the cache with one more import."
+    $importLog = "$out\reimport.log"
+    & $GodotConsole --headless --path $project --import *> $importLog
+    $importExit = $LASTEXITCODE
+}
+if ($importExit -or (Select-String -LiteralPath $importLog -Pattern $errorPattern -Quiet)) {
+    throw "Import failed ($importExit). Check $importLog"
 }
 & $GodotConsole --headless --path $project --export-release 'Windows Desktop' $exe *> "$out\export.log"
 if ($LASTEXITCODE -or (Select-String -LiteralPath "$out\export.log" -Pattern 'SCRIPT ERROR|^ERROR:' -Quiet)) {
@@ -103,6 +116,7 @@ $metrics = foreach ($f in $frames) {
         staticMiB=if ($f.staticBytes -gt 0) { $f.staticBytes / 1MB }
         resources=$f.resources; objects=$f.objects; nodes=$f.nodes; textures=$f.textures.Count; sheets=$f.sheets.Count
         entryMs=$f.entryMs; warmupMax=$f.warmupMax; fps=$f.fps; frames=$f.frames; frame95=$f.frame95; frame99=$f.frame99
+        beforeIdle95=$f.beforeIdle95; prepare95=$f.prepare95; submit95=$f.submit95
         frameMax=$f.frameMax; over33=$f.over33; ticks=$f.ticks; step95=$f.step95; stepMax=$f.stepMax; drawCalls=$f.drawCalls
         enemies=$f.enemies; arrows=$f.peakArrows; boss=$f.boss; specials=$f.specials; fire=$f.casts.fire
         ice=$f.casts.ice; lightning=$f.casts.lightning; actionFrames=$f.actionFrames; action95=$f.action95; actionMax=$f.actionMax

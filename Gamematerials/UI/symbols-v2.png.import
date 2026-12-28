@@ -3,20 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://brpk5t5ylrcoj"
-path="res://.godot/imported/symbols-v2.png-da53e3115421ef5110fa9a98ad3c515c.ctex"
+path.bptc="res://.godot/imported/symbols-v2.png-da53e3115421ef5110fa9a98ad3c515c.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Gamematerials/UI/symbols-v2.png"
-dest_files=["res://.godot/imported/symbols-v2.png-da53e3115421ef5110fa9a98ad3c515c.ctex"]
+dest_files=["res://.godot/imported/symbols-v2.png-da53e3115421ef5110fa9a98ad3c515c.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

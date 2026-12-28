@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Art = preload("res://src/presentation/art/game_art.gd")
+const Pixels = preload("res://tests/support/texture_pixels.gd")
 const Castle = preload("res://src/presentation/art/castle_view.gd")
 const Courtyard = preload("res://src/presentation/art/courtyard_view.gd")
 var failures: Array[String] = []
@@ -24,7 +25,7 @@ func _run() -> void:
 	_expect(Art.FILES["wall"] == "Environment/citadel-v3", "towers use the muted stone source")
 	var wall := Art.texture("wall")
 	_expect(wall != null and wall.get_height() <= 1024, "replacement uses the bounded Godot import")
-	var wall_image := wall.get_image()
+	var wall_image := Pixels.read(wall)
 	_expect(wall_image.has_mipmaps(), "wall import keeps mipmaps for small gameplay scale")
 	_expect(wall_image.get_pixel(0, 0).a == 0.0, "new fortress padding remains truly transparent")
 	_expect(Geometry2D.is_point_in_polygon(Castle.MOUNT_POSITION, PackedVector2Array(Castle.MOUNT_SURFACE)), "ballista pedestal rests on its projecting seat")
@@ -85,7 +86,7 @@ func _run() -> void:
 				paving_uv.x = 1.0 - paving_uv.x
 			if posmod(tile.y, 2) == 1:
 				paving_uv.y = 1.0 - paving_uv.y
-			var paving_image := Art.texture("courtyard").get_image()
+			var paving_image := Pixels.read(Art.texture("courtyard"))
 			var paving_expected := paving_image.get_pixelv(Vector2i(paving_uv * Vector2(paving_image.get_size()))) * Courtyard.PAVING_TINT
 			var paving_actual := screenshot.get_pixelv(Vector2i(paving_position * Vector2(screenshot.get_size()) / Vector2(1920, 1080)))
 			_expect(_color_distance(paving_actual, paving_expected) < 0.09, "interior visibly uses the painted flagstone material")
@@ -104,7 +105,7 @@ func _run() -> void:
 				var source_point := Vector2(565, 1335)
 				var world_point: Vector2 = Castle.TOWER_ORIGINS[tower] + (source_point - Castle.TOWER_SOCKET_SOURCE) * Castle.TOWER_SCALE
 				var screen_point := Vector2i(world_point * Vector2(screenshot.get_size()) / Vector2(1920, 1080))
-				var texel := Vector2i(source_point / Castle.TOWER_SOURCE_SIZE * Vector2(wall_image.get_size()))
+				var texel := Vector2i(source_point / Castle.TOWER_SOURCE_SIZE * wall.get_size())
 				var expected_wall := wall_image.get_pixelv(texel) * Castle.TOWER_TINT
 				var actual_wall := screenshot.get_pixelv(screen_point)
 				var wall_difference := Vector3(actual_wall.r - expected_wall.r, actual_wall.g - expected_wall.g, actual_wall.b - expected_wall.b).length()
@@ -112,13 +113,18 @@ func _run() -> void:
 			# Pixels away from UI/castle must come from the chosen FULL plate.
 			# This catches the previous narrow lava-strip-on-normal-floor bug.
 			var key := Castle.floor_key(snapshot)
-			var source := Art.texture(key).get_image()
+			var plate := Art.texture(key)
+			var source := Pixels.read(plate)
+			# The cover crop is based on the logical texture dimensions.
+			# Block-compressed storage can be rounded to four texels (941 -> 944).
+			# The last three rows are padding. Match the original logical pixel.
+			var logical := plate.get_size()
 			var destination_size := Vector2(screenshot.get_size())
-			var factor := maxf(destination_size.x / source.get_width(), destination_size.y / source.get_height())
-			var crop := (Vector2(source.get_size()) - destination_size / factor) * 0.5
+			var factor := maxf(destination_size.x / logical.x, destination_size.y / logical.y)
+			var crop := (logical - destination_size / factor) * 0.5
 			for normalized in [Vector2(0.20, 0.36), Vector2(0.22, 0.70), Vector2(0.68, 0.42), Vector2(0.83, 0.64)]:
 				var point := Vector2i(normalized * destination_size)
-				var uv := Vector2i(crop + Vector2(point) / factor)
+				var uv := Vector2i(crop + (Vector2(point) + Vector2(0.5, 0.5)) / factor)
 				var expected := source.get_pixelv(uv) * Castle.FLOOR_TINT
 				var actual := screenshot.get_pixelv(point)
 				var difference := Vector3(actual.r - expected.r, actual.g - expected.g, actual.b - expected.b).length()
@@ -135,7 +141,7 @@ func _run() -> void:
 
 
 func _check_continuous_wall() -> void:
-	var stone := Art.texture("masonry").get_image()
+	var stone := Pixels.read(Art.texture("masonry"))
 	_expect(stone.detect_alpha() == Image.ALPHA_NONE and stone.has_mipmaps() and stone.get_width() <= 512, "opaque bounded painted masonry atlas")
 	Castle.prepare()
 	var wall_mesh: ArrayMesh = Castle._wall_mesh
@@ -162,7 +168,7 @@ func _check_continuous_wall() -> void:
 func _check_courtyard_geometry() -> void:
 	var paving := Art.texture("courtyard")
 	_expect(paving != null and maxi(paving.get_width(), paving.get_height()) <= 512, "courtyard resource resolves through a bounded import")
-	var paving_image := paving.get_image()
+	var paving_image := Pixels.read(paving)
 	_expect(paving_image.detect_alpha() == Image.ALPHA_NONE and paving_image.has_mipmaps(), "paving material is fully opaque and mipmapped")
 	Courtyard.prepare()
 	var base: ArrayMesh = Courtyard._floor_mesh

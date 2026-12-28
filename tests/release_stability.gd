@@ -26,6 +26,7 @@ var peak_arrows := 0
 var special_count := 0
 var casts := {}
 var last_idle := 0
+var last_pre_draw := 0
 var failed := false
 
 
@@ -39,6 +40,7 @@ func _ready() -> void:
 	GameApp.settings.merge({"quality": "high", "auto_fire": false}, true)
 	_profile("normal")
 	get_tree().process_frame.connect(func() -> void: last_idle = Time.get_ticks_usec())
+	RenderingServer.frame_pre_draw.connect(func() -> void: last_pre_draw = Time.get_ticks_usec())
 	_run()
 
 
@@ -178,6 +180,11 @@ func _window(kind: String, requested: int, seconds: float) -> void:
 	var now := first
 	var warm_peak := 0
 	var frames: Array[int] = []
+	# CPU wall-clock boundaries, not GPU timestamps. The first interval also
+	# contains the frame limiter and any time waiting for the OS or driver.
+	var before_idle: Array[int] = []
+	var prepare: Array[int] = []
+	var submit: Array[int] = []
 	var calls := 0
 	var slow := 0
 	var start := 0
@@ -196,12 +203,18 @@ func _window(kind: String, requested: int, seconds: float) -> void:
 			_fail("Invalid window state or lost focus during " + key)
 			return
 		var dt := now - previous
+		if last_idle < previous or last_pre_draw < last_idle or now < last_pre_draw:
+			_fail("Invalid frame boundaries in " + key)
+			return
 		var tick := session._model.tick if session != null else 0
 		var near_action := tick - action_tick <= 12
 		if start == 0:
 			warm_peak = maxi(warm_peak, dt)
 		else:
 			frames.append(dt)
+			before_idle.append(last_idle - previous)
+			prepare.append(last_pre_draw - last_idle)
+			submit.append(now - last_pre_draw)
 			calls += RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
 			if near_action:
 				specials.append(dt)
@@ -211,17 +224,23 @@ func _window(kind: String, requested: int, seconds: float) -> void:
 			spikes.append({"key": key, "period": "warmup" if start == 0 else "steady", "tick": tick,
 				"elapsedMs": (now - first) / 1000.0, "frameMs": dt / 1000.0, "steps": frame_steps,
 				"stepMs": frame_cpu / 1000.0, "idleToDrawMs": (now - last_idle) / 1000.0,
+				"beforeIdleMs": (last_idle - previous) / 1000.0,
+				"prepareMs": (last_pre_draw - last_idle) / 1000.0, "submitMs": (now - last_pre_draw) / 1000.0,
 				"events": frame_events, "action": recent_action if near_action else "",
 				"enemies": session._model.enemies.size() if session else 0,
 				"arrows": session._model.projectiles.size() if session else 0,
 				"effects": get_tree().current_scene.effects.size() if session else 0})
 	_save("phase", "")
 	frames.sort()
+	before_idle.sort()
+	prepare.sort()
+	submit.sort()
 	steps.sort()
 	specials.sort()
 	var row := {"key": key, "cycle": cycle, "phase": phase, "entryMs": entry, "warmupMax": warm_peak / 1000.0,
 		"duration": (now - start) / 1e6, "fps": frames.size() * 1e6 / (now - start), "frames": frames.size(),
 		"frame95": _ms(frames, 0.95), "frame99": _ms(frames, 0.99), "frameMax": _ms(frames, 1.0), "over33": slow,
+		"beforeIdle95": _ms(before_idle, 0.95), "prepare95": _ms(prepare, 0.95), "submit95": _ms(submit, 0.95),
 		"ticks": steps.size(), "step95": _ms(steps, 0.95), "stepMax": _ms(steps, 1.0), "drawCalls": float(calls) / frames.size(),
 		"peakArrows": peak_arrows, "enemies": session._model.enemies.size() if session else 0, "casts": casts,
 		"boss": BOSSES[cycle % 3] if phase == "boss" else "", "specials": special_count,

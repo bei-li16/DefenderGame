@@ -1,6 +1,7 @@
 extends SceneTree
 ## Serial test. GameApp routes --script runs into isolated automated-app-data.
 const Art = preload("res://src/presentation/art/game_art.gd")
+const Pixels = preload("res://tests/support/texture_pixels.gd")
 const Castle = preload("res://src/presentation/art/castle_view.gd")
 const UiAssets = preload("res://src/presentation/art/ui_assets.gd")
 const UiTheme = preload("res://src/presentation/ui_theme.gd")
@@ -48,14 +49,27 @@ func _run() -> void:
 func _check_assets() -> void:
 	for key in ["wall", "ballista", "ui_chrome", "ui_symbols"]:
 		var texture := Art.texture(key)
-		var image := texture.get_image()
+		var image := Pixels.read(texture)
 		_expect(image.has_mipmaps() and maxi(image.get_width(), image.get_height()) <= 1024, key + " uses bounded mipmapped imports")
 		_expect(image.get_pixel(0, 0).a == 0, key + " has true alpha padding")
 	var signatures := {}
+	var symbols := Pixels.read(Art.texture("ui_symbols"))
 	for key in UiAssets.SYMBOLS:
-		signatures[hash(UiAssets.icon(key).get_image().get_data())] = true
+		var icon := UiAssets.icon(key) as AtlasTexture
+		signatures[hash(symbols.get_region(Rect2i(icon.region)).get_data())] = true
 	_expect(signatures.size() == 16, "sixteen distinct painted UI symbols")
 	var theme := UiTheme.create()
+	# A failed readback must leave controls on the built-in theme. Restore
+	# the real cache before rendering the menu and battlefield fixtures.
+	var icons := UiTheme._icons
+	UiTheme._icons = {"blank": icons["blank"]}
+	var fallback := UiTheme.create()
+	UiTheme._icons = icons
+	for type in ["HSlider", "VSlider"]:
+		_expect(not fallback.has_icon("grabber", type) and not fallback.has_icon("grabber_highlight", type), type + " keeps default grabbers on readback failure")
+	for type in ["CheckButton", "CheckBox"]:
+		for state in ["on", "off", "checked", "unchecked"]:
+			_expect(not fallback.has_icon(state, type), type + " keeps default " + state + " on readback failure")
 	for type in ["Button", "MenuButton", "OptionButton"]:
 		var normal := theme.get_stylebox("normal", type)
 		_expect(normal is StyleBoxTexture, type + " uses the shared painted skin")

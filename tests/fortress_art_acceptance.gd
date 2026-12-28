@@ -1,6 +1,7 @@
 extends SceneTree
 ## Serial --script test: uses isolated automated-app-data, not player saves.
 const Art = preload("res://src/presentation/art/game_art.gd")
+const Pixels = preload("res://tests/support/texture_pixels.gd")
 const Icons = preload("res://src/presentation/art/spell_icons.gd")
 const ElementIcon = preload("res://src/presentation/art/element_icon.gd")
 const SkillButton = preload("res://src/presentation/gameplay/skill_button.gd")
@@ -61,10 +62,11 @@ func _profile(tier: int) -> Dictionary:
 
 func _check_assets() -> void:
 	var signatures := {}
+	var sheet := Pixels.read(Art.texture("spell_icons"))
 	for element in Icons.ELEMENTS:
 		for tier in [1, 2, 3]:
 			var icon := Icons.texture(element, tier)
-			var image := icon.get_image()
+			var image := sheet.get_region(Rect2i(icon.region))
 			signatures[hash(image.get_data())] = true
 			_expect(icon == Icons.texture(element, tier), element + str(tier) + " caches one distinct atlas region")
 			var empty := 0
@@ -82,7 +84,8 @@ func _check_assets() -> void:
 	for key in ["battle", "lava"]:
 		var texture := Art.texture(key)
 		_expect(absf(float(texture.get_width()) / texture.get_height() - 16.0 / 9.0) < 0.01, key + " is a full landscape plate, not a portrait crop")
-		_expect(texture.get_image().detect_alpha() == Image.ALPHA_NONE and texture.get_image().has_mipmaps(), key + " is opaque and mipmapped")
+		var image := Pixels.read(texture)
+		_expect(image.detect_alpha() == Image.ALPHA_NONE and image.has_mipmaps(), key + " is opaque and mipmapped")
 	_expect(Art.texture("battle").get_size() == Art.texture("lava").get_size(), "paired terrain shares projection and dimensions")
 	for uv in [Fortress.LAVA_UV, Fortress.CHIPS_UV]:
 		_expect(Art.region("fortress_fx", uv) == Art.region("fortress_fx", uv), "fortress parts share cached regions")

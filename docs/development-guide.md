@@ -1,6 +1,6 @@
 # Windows / Godot 开发指南
 
-适用版本为 v1.9.0 Windows x64。
+适用版本为 v1.9.1 Windows x64 候选版。性能数据见[验证记录](v1.9.1-validation.md)。
 
 分支：`windows-godot`
 
@@ -211,7 +211,7 @@ user://diagnostics/
 
 历史记录：9月27日动画本地预览快照为 `8f3488752fbd463c0a8b1e989e120d9abdc11362`，当时生成 `Builds/Windows/DefenderGame.exe` 和 `Builds/Aegis-of-Ember-creature-animation-Windows-x64.zip`。完整门禁、包资源、EXE图形与启动通过，历史证据见 `Builds/creature-review/verification.json`。已发布v1.7.1对应 `7bf7e38`，不含此动画增量；勿混用包名和验证结果。
 
-v1.9.0 本地构建输出 `Builds/Windows/DefenderGame.exe` 与 `Builds/Aegis-of-Ember-1.9.0-Windows-x64.zip`。构建脚本生成两项 SHA-256 校验值。配套发布时再加入 PDF 的摘要，并在 `Builds/latest-rebuild.json` 记录提交、验证结果和发布状态。EXE、ZIP 和本地清单不进 Git。
+v1.9.1 的构建脚本输出 `Builds/Windows/DefenderGame.exe` 与 `Builds/Aegis-of-Ember-1.9.1-Windows-x64.zip`，并生成两项 SHA-256 校验值。本地验证候选版时在隔离副本中构建，避免覆盖已发布版本。EXE、ZIP 和本地清单不进 Git。
 
 ### 隔离实测和清理
 
@@ -221,6 +221,9 @@ v1.9.0 本地构建输出 `Builds/Windows/DefenderGame.exe` 与 `Builds/Aegis-of
 $out = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
 ./tools/measure_release.ps1 -GodotConsole $GodotConsole -OutputDirectory "$out/measurement"
 ./tools/measure_stability.ps1 -GodotConsole $GodotConsole -OutputDirectory "$out/stability" -Cycles 3 -Seconds 15
+./tools/measure_stability.ps1 -GodotConsole $GodotConsole -OutputDirectory "$out/soak" -Cycles 6 -Seconds 75
+./tools/measure_refresh.ps1 -GodotConsole $GodotConsole -OutputDirectory "$out/refresh"
+& $GodotConsole --path . --resolution 1920x1080 --script res://tests/combat_draw_acceptance.gd
 & $GodotConsole --path . --resolution 1920x1080 --script res://tests/battle_entry_acceptance.gd
 & $GodotConsole --path . --resolution 1920x1080 --script res://tests/battle_entry_acceptance.gd -- --immediate
 & $GodotConsole --headless --path . --script res://tests/long_soak.gd
@@ -233,6 +236,10 @@ $out = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
 帧数据写入 `frames.json`，PowerShell 每隔约 85 毫秒采样 `process.csv`。按轮次与场景分组，以总 CPU 秒增量除以墙钟秒增量和逻辑处理器数计算整机占比。暂停与最小化时的循环次数不能代表渲染帧率。
 
 长跑脚本会复制所需工程文件，另行导出测试程序。请独占前台运行。每轮走四次菜单与战斗切换，统计进场和预热耗时、稳定帧时间、资源计数和进程内存。`metrics.csv` 记录分段汇总，`spikes.json` 记录超过 33.333 毫秒的帧及对应事件。三轮依次覆盖三位首领，持续施法场景使用强制补充的资源。正常成长和技能平衡另用通关脚本验证。Release 模板不提供静态内存计数时，查看进程私有内存、工作集和纹理内存，三者有重叠。
+
+六轮长测包含 24 段各 75 秒的战斗，合计 30 分钟，另计菜单和预热时间。每帧按 `frame_post_draw → process_frame → frame_pre_draw → frame_post_draw` 切分，三段 P95 分别记录在 `beforeIdle95`、`prepare95`、`submit95`。首段含限帧、调度与物理步，最后一段可能包含驱动等待。三者均为墙钟时间，各分位数不能直接相加。逻辑步 `step95` 单独计时。
+
+刷新率脚本用引擎固定节奏模拟 60、120、144 FPS，再将测试窗口移到每个实际屏幕，最后测试关闭垂直同步时的帧率上限。判定依据包括 180 个逻辑步、450 支弩箭和事件摘要。若有两张可用的 Vulkan 显卡，可追加 `-MobileGpuIndex 0,1`，并按输出中的实际设备名区分。正式版使用 OpenGL Compatibility。图形回归需运行带窗口的绘制测试，检查命中火花和法术采样。无窗口运行仅检查飘字缓存。
 
 运行 `clean_builds.ps1` 默认预演，核对清单后加 `-Apply` 执行。实验工作树、含存档目录和未知文件必须单独核实归属。
 

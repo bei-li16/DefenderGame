@@ -13,7 +13,7 @@ func _ready() -> void:
 
 func _continue_startup() -> void:
 	if GameApp.initialized_ok:
-		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+		GameApp.return_to_menu()
 	else:
 		_build_recovery_ui()
 
@@ -87,7 +87,7 @@ func _start_new_profile() -> void:
 
 func _on_initialization_finished(ok: bool, _error: Dictionary) -> void:
 	if ok:
-		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+		GameApp.return_to_menu()
 
 
 func _error_summary(error: Dictionary) -> String:

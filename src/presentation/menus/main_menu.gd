@@ -54,10 +54,14 @@ func _ready() -> void:
 	GameApp.audio.set_ducked(false)
 	_build_layout()
 	resized.connect(_fit_main_navigation)
-	_show_main_navigation()
 	if GameApp.menu_destination == "research":
 		GameApp.menu_destination = ""
+		# The result screen links directly to research. Do not build and
+		# immediately discard a whole navigation tree on this route.
+		_plan_warmup(StageCatalog.describe(GameApp.content.rules, int(GameApp.profile.get("highest_unlocked_stage", 1))))
 		_show_upgrades()
+	else:
+		_show_main_navigation()
 
 
 func _exit_tree() -> void:
@@ -65,16 +69,26 @@ func _exit_tree() -> void:
 		Art.finish_warmup()
 
 
-func _plan_warmup(stage_number: int) -> void:
+func _plan_warmup(stage: Dictionary) -> void:
 	if DisplayServer.get_name().contains("headless") or get_viewport() != get_tree().root:
 		return
 	var rules := GameApp.content.rules
-	var stage := StageCatalog.resolve(rules, StageCatalog.id_for(stage_number))
 	var ids := PackedStringArray()
-	for group in stage.get("groups", []):
-		var id := str(group["enemy_id"])
-		if not ids.has(id):
-			ids.append(id)
+	if stage.get("generated", false):
+		# The preview only needs the set of enemy types. Derive it from the
+		# same quotas as gameplay without shuffling or building a spawn queue.
+		var regular_count := int(stage["enemy_count"]) - int(stage["boss"])
+		var quotas := StageCatalog.composition(rules, int(stage["number"]), regular_count)
+		for id in quotas:
+			if quotas[id] > 0:
+				ids.append(id)
+		if stage["boss"]:
+			ids.append(stage["boss_id"])
+	else:
+		for group in stage.get("groups", []):
+			var id := str(group["enemy_id"])
+			if not ids.has(id):
+				ids.append(id)
 	_warm_keys.clear()
 	var moat := ResearchCatalog.level(rules, GameApp.profile, "lava_moat") > 0
 	Art.release_texture("battle" if moat else "lava")
@@ -94,15 +108,20 @@ func _process(_delta: float) -> void:
 	if _warm_step == 0:
 		_warm_step = 1
 		return
+	# Start scene and terrain requests separately from cold mesh generation.
+	# Never block this frame waiting for either request to complete.
 	var ready := GameApp.warm_gameplay_scene()
 	while not _warm_keys.is_empty() and Art.warm_texture(_warm_keys.front()):
 		_warm_keys.pop_front()
+	if _warm_step == 1:
+		_warm_step += 1
+		return
 	match _warm_step:
-		1: Courtyard.prepare()
-		2: Castle.prepare()
-		3: Fortress.prepare_ballista()
-		4: CreatureAnimation.layout("snail")
-	if _warm_step <= 4:
+		2: Courtyard.prepare()
+		3: Castle.prepare()
+		4: Fortress.prepare_ballista()
+		5: CreatureAnimation.layout("snail")
+	if _warm_step <= 5:
 		_warm_step += 1
 	elif ready and _warm_keys.is_empty():
 		set_process(false)
@@ -233,10 +252,10 @@ func _show_main_navigation() -> void:
 	_identity_panel.visible = true
 	_content_panel.add_theme_stylebox_override("panel", UiTheme.empty())
 	var current_stage := int(GameApp.profile.get("highest_unlocked_stage", 1))
-	_plan_warmup(current_stage)
 	var briefing := Label.new()
 	briefing.name = "StageBriefing"
 	var stage := StageCatalog.describe(GameApp.content.rules, current_stage)
+	_plan_warmup(stage)
 	var tick_rate := int(GameApp.content.rules["simulation_tick_rate"])
 	briefing.text = GameApp.text("stage.plan_stats") % [int(stage.get("enemy_count", 0)), int(stage.get("wave_count", 0)), float(stage.get("spawn_duration_ticks", 0)) / tick_rate]
 	if not str(stage.get("formation", "")).is_empty():
@@ -259,7 +278,8 @@ func _show_main_navigation() -> void:
 	var boss_hint := Label.new()
 	boss_hint.name = "NextBossHint"
 	if boss_stage <= StageCatalog.MAX_STAGE_NUMBER:
-		var boss_id := str(StageCatalog.describe(GameApp.content.rules, boss_stage).get("boss_id", ""))
+		var boss := stage if boss_stage == current_stage else StageCatalog.describe(GameApp.content.rules, boss_stage)
+		var boss_id := str(boss.get("boss_id", ""))
 		boss_hint.text = GameApp.text("menu.next_boss") % boss_stage
 		if not boss_id.is_empty():
 			boss_hint.text += "  ·  " + GameApp.text(str(GameApp.content.find_by_id("enemies", boss_id)["name_key"]))

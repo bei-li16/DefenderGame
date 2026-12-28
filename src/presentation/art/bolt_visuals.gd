@@ -23,6 +23,10 @@ var _draw_uvs := PackedVector2Array()
 var _white := PackedColorArray([Color.WHITE])
 var _sheet: Texture2D
 var _weapon := ""
+# CanvasItem consumes the line arrays during each call. The next impact can
+# overwrite them immediately. Keep them local to this battlefield.
+var _spark_points := PackedVector2Array()
+var _spark_colors := PackedColorArray()
 
 
 func sync(shots: Array, fallback: String) -> void:
@@ -140,7 +144,7 @@ static func _flash_disk() -> ArrayMesh:
 	return _disk
 
 
-static func impact(canvas: CanvasItem, effect: Dictionary, progress: float, detail: float) -> void:
+func impact(canvas: CanvasItem, effect: Dictionary, progress: float, detail: float) -> void:
 	var center: Vector2 = effect["position"]
 	var axis: Vector2 = effect["direction"]
 	var flags := int(effect["flags"])
@@ -161,25 +165,27 @@ static func impact(canvas: CanvasItem, effect: Dictionary, progress: float, deta
 	var count := maxi(3, int((9 if critical else 6) * detail))
 	# The axis and fan stay fixed for this impact. Rebuild only on a quality
 	# change, and keep independent line segments (no connecting strokes).
-	var rays: PackedVector2Array = effect.get("rays", PackedVector2Array())
+	var rays: PackedVector2Array = effect["rays"] if effect.has("rays") else PackedVector2Array()
 	if rays.size() != count * 2:
 		var basis := Transform2D(axis, Vector2(-axis.y, axis.x), Vector2.ZERO)
 		rays = basis * _fan(count)
 		effect["rays"] = rays
-	var points := PackedVector2Array()
-	points.resize(count * 2)
+	if _spark_points.size() != count * 2:
+		_spark_points.resize(count * 2)
 	var origin := center + Vector2(0, 14 * progress * progress)
 	var length := (16.0 if armor else 9.0) * fade
 	var spread := reach * (1.0 - fade * fade)
 	for i in range(0, count * 2, 2):
-		points[i] = origin + rays[i] * spread
-		points[i + 1] = points[i] + rays[i + 1] * length
+		var start := origin + rays[i] * spread
+		_spark_points[i] = start
+		_spark_points[i + 1] = start + rays[i + 1] * length
+	var tint := Color(color, fade)
 	if armor:
-		var colors := PackedColorArray()
-		colors.resize(count)
+		if _spark_colors.size() != count:
+			_spark_colors.resize(count)
 		var glint := Color(Color("fff3bf"), fade)
 		for i in count:
-			colors[i] = glint if i % 2 == 0 else Color(color, fade)
-		canvas.draw_multiline_colors(points, colors, 1.7, true)
+			_spark_colors[i] = glint if i % 2 == 0 else tint
+		canvas.draw_multiline_colors(_spark_points, _spark_colors, 1.7, true)
 	else:
-		canvas.draw_multiline(points, Color(color, fade), 2.8, true)
+		canvas.draw_multiline(_spark_points, tint, 2.8, true)

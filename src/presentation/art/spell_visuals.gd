@@ -4,6 +4,13 @@ extends RefCounted
 const Art = preload("res://src/presentation/art/game_art.gd")
 const ELEMENTS := ["fire", "ice", "lightning"]
 const DURATIONS := {"fire": 1.05, "ice": 1.15, "lightning": 0.55}
+const SHEETS := {"fire": "vfx_fire", "ice": "vfx_ice", "lightning": "vfx_lightning"}
+# Keep the original half-texel inset. Rects contain no reference to the
+# texture, so releasing it from the art registry also releases its cells.
+const CELLS := [
+	Rect2(0.0005, 0.0005, 0.499, 0.499), Rect2(0.5005, 0.0005, 0.499, 0.499),
+	Rect2(0.0005, 0.5005, 0.499, 0.499), Rect2(0.5005, 0.5005, 0.499, 0.499)
+]
 
 
 static func duration(element: String) -> float:
@@ -11,17 +18,21 @@ static func duration(element: String) -> float:
 
 
 static func cell(element: String, index: int) -> AtlasTexture:
-	# Half-texel inset keeps bilinear sampling inside each source cell. The
-	# generated sheets have real alpha; no black-key or runtime image rewriting.
-	var inset := 0.0005
-	return Art.region("vfx_" + element, Rect2(Vector2(index % 2, index / 2) * 0.5 + Vector2.ONE * inset, Vector2.ONE * (0.5 - inset * 2)))
+	return Art.region(SHEETS[element], CELLS[index])
 
 
 static func _sprite(canvas: CanvasItem, element: String, index: int, anchor: Vector2, size: Vector2, pivot: Vector2 = Vector2(0.5, 0.5), opacity: float = 1.0, angle: float = 0.0) -> void:
 	if opacity <= 0.001:
 		return
+	var sprite := cell(element, index)
+	var modulate := Color(1, 1, 1, clampf(opacity, 0, 1))
+	if angle == 0.0:
+		# Consecutive decals, ice impacts and lightning columns from the same
+		# sheet can share one rectangle batch without reordering the effects.
+		canvas.draw_texture_rect_region(sprite.atlas, Rect2(anchor - pivot * size, size), sprite.region, modulate, false, false)
+		return
 	var center := anchor + ((Vector2(0.5, 0.5) - pivot) * size).rotated(angle)
-	Art.draw_sprite(canvas, cell(element, index), center, size, angle, Color(1, 1, 1, clampf(opacity, 0, 1)))
+	Art.draw_sprite(canvas, sprite, center, size, angle, modulate)
 
 
 static func flight(canvas: CanvasItem, falling: Dictionary, tick: float) -> void:
@@ -48,8 +59,6 @@ static func flight(canvas: CanvasItem, falling: Dictionary, tick: float) -> void
 
 
 static func ground(canvas: CanvasItem, effect: Dictionary) -> void:
-	if str(effect.get("kind", "")) != "spell":
-		return
 	var element := str(effect["element"])
 	var center: Vector2 = effect["position"]
 	var p := clampf(float(effect["age"]) / float(effect["duration"]), 0, 1)

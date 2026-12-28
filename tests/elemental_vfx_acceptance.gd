@@ -1,6 +1,7 @@
 extends SceneTree
 ## Run serially: uses the standard isolated --script profile, never savedata/.
 const Art = preload("res://src/presentation/art/game_art.gd")
+const Pixels = preload("res://tests/support/texture_pixels.gd")
 const Vfx = preload("res://src/presentation/art/spell_visuals.gd")
 const Bank = preload("res://src/infrastructure/audio/sound_bank.gd")
 const Audio = preload("res://src/infrastructure/audio/procedural_audio.gd")
@@ -38,11 +39,12 @@ func _run() -> void:
 func _check_atlases() -> void:
 	for element in Vfx.ELEMENTS:
 		var texture := Art.texture("vfx_" + element)
+		var sheet := Pixels.read(texture)
 		_expect(texture != null and texture.get_size() == Vector2(1024, 1024), element + " has imported bounded atlas")
 		var fingerprints := {}
 		for index in range(4):
 			var part := Vfx.cell(element, index)
-			var image := part.get_image()
+			var image := sheet.get_region(Rect2i(part.region))
 			_expect(image != null and image.get_width() > 500, element + " cell%d is available" % index)
 			if image == null:
 				continue

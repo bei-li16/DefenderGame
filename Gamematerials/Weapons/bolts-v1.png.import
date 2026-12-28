@@ -3,20 +3,21 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://buhmbpl3pff1g"
-path="res://.godot/imported/bolts-v1.png-76e0b6f44515aada0d4cf568e2d40938.ctex"
+path.bptc="res://.godot/imported/bolts-v1.png-76e0b6f44515aada0d4cf568e2d40938.bptc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://Gamematerials/Weapons/bolts-v1.png"
-dest_files=["res://.godot/imported/bolts-v1.png-76e0b6f44515aada0d4cf568e2d40938.ctex"]
+dest_files=["res://.godot/imported/bolts-v1.png-76e0b6f44515aada0d4cf568e2d40938.bptc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

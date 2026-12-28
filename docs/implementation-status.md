@@ -1,6 +1,6 @@
 # Windows / Godot 实施状态
 
-当前分支 `windows-godot` 对应 v1.9.0-windows，使用配置 15 和存档格式 6。当前机制见[设计与架构 PDF](DefenderGame-design-architecture.pdf)，复测数据见[版本验证记录](v1.9.0-validation.md)。第 1 至 23 节保留各次验收时的版本、测试路径和发布状态。
+当前分支 `windows-godot` 为 v1.9.1-windows 候选版，沿用配置 15 和存档格式 6。菜单预载、绘制缓存、纹理压缩及其性能影响见[候选版验证记录](v1.9.1-validation.md)。已发布的 v1.9.0 机制见[设计与架构 PDF](DefenderGame-design-architecture.pdf)，数据见[发行验证记录](v1.9.0-validation.md)。第 1 至 23 节保留各次验收时的版本、测试路径和发布状态。
 
 > 文档口径：§1～15 保留历史实施与原始验收证据；§16～19 记录后续修正、已发布版本、本地动画预览及文档同步。每条测试数字只对应其注明的源码与日期。
 

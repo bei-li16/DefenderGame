@@ -17,6 +17,11 @@ const CourtyardView = preload("res://src/presentation/art/courtyard_view.gd")
 const FortressVisuals = preload("res://src/presentation/art/fortress_visuals.gd")
 const MagicCursor = preload("res://src/presentation/gameplay/magic_cursor.gd")
 const SUSPENDED_SLEEP_USEC := 16667
+const BAR_BORDER := Color("858b7a")
+const BAR_EMPTY := Color("1b1824")
+const BAR_FILL := Color("4c9163")
+const BAR_HIGHLIGHT := Color("a7d8ab")
+const FLOAT_LAYOUT_LIMIT := 64
 const QUALITY_PROFILES := {
 	"low": {
 		"background_bands": 6, "background_stones": 10, "effect_limit": 12,
@@ -45,6 +50,7 @@ var session: DefenderGameSession
 var snapshot: Dictionary = {}
 var effects: Array[Dictionary] = []
 var floating_texts: Array[Dictionary] = []
+var _float_layouts: Dictionary[String, TextLine] = {}
 var _hud: GameplayHud
 var _pause_overlay: Control
 var _settings_overlay: Control
@@ -937,6 +943,22 @@ func _append_float(entry: Dictionary) -> void:
 	floating_texts.append(entry)
 
 
+func _float_layout(entry: Dictionary) -> TextLine:
+	# Most arrows in a burst repeat the same number across many enemies.
+	# Share only immutable glyph layout; color, position and age stay per hit.
+	var key := "%d:%s" % [entry.font_size, entry.text]
+	var line: TextLine = _float_layouts.get(key)
+	if line == null:
+		line = TextLine.new()
+		line.width = 140
+		line.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		line.add_string(entry.text, ThemeDB.fallback_font, entry.font_size)
+		if _float_layouts.size() >= FLOAT_LAYOUT_LIMIT:
+			_float_layouts.clear()
+		_float_layouts[key] = line
+	return line
+
+
 func _append_effect(effect: Dictionary) -> void:
 	var limit := int(_quality_profile()["effect_limit"])
 	while effects.size() >= limit:
@@ -974,8 +996,8 @@ func _draw() -> void:
 	# Scorch/frost decals sit on the floor, behind creatures and architecture.
 	var active_spells := 0
 	for effect in effects:
-		SpellVisuals.ground(self, effect)
 		if effect.kind == "spell":
+			SpellVisuals.ground(self, effect)
 			active_spells += 1
 	# Let the initial contact read in front, then settle lingering bursts
 	# into the floor layer when several barrages overlap. Every effect keeps
@@ -1009,10 +1031,7 @@ func _draw() -> void:
 		var text_position := Vector2(clampf(float(text_data["x"]) - 70, 260, 1770), clampf(float(text_data["y"]), 160, 900))
 		var line: TextLine = text_data.get("line")
 		if line == null:
-			line = TextLine.new()
-			line.width = 140
-			line.alignment = HORIZONTAL_ALIGNMENT_CENTER
-			line.add_string(text_data.text, ThemeDB.fallback_font, text_data.font_size)
+			line = _float_layout(text_data)
 			text_data["line"] = line
 		text_position.y -= line.get_line_ascent()
 		line.draw_outline(get_canvas_item(), text_position, 5, Color(0.02, 0.035, 0.065, alpha * 0.9))
@@ -1074,25 +1093,24 @@ func _draw_enemy_health(enemy: Dictionary) -> void:
 	# canvas batch avoids alternating line and quad draws for every actor.
 	var left := position.x - radius
 	var width := bar_width * hp_ratio
-	draw_rect(Rect2(left - 2.5, bar_y - 2.5, bar_width + 5, 11), Color("858b7a"))
-	draw_rect(Rect2(left - 1.5, bar_y - 1.5, bar_width + 3, 9), Color("1b1824"))
-	draw_rect(Rect2(left, bar_y, width, 6), Color("4c9163"))
-	draw_rect(Rect2(left, bar_y - 0.5, width, 1), Color("a7d8ab"))
+	draw_rect(Rect2(left - 2.5, bar_y - 2.5, bar_width + 5, 11), BAR_BORDER)
+	draw_rect(Rect2(left - 1.5, bar_y - 1.5, bar_width + 3, 9), BAR_EMPTY)
+	draw_rect(Rect2(left, bar_y, width, 6), BAR_FILL)
+	draw_rect(Rect2(left, bar_y - 0.5, width, 1), BAR_HIGHLIGHT)
 
 func _draw_effect(effect: Dictionary, detail: float) -> void:
-	var kind := str(effect.get("kind", ""))
-	var position: Vector2 = effect.get("position", Vector2.ZERO)
-	var progress := clampf(float(effect.get("age", 0.0)) / maxf(0.01, float(effect.get("duration", 1.0))), 0.0, 1.0)
+	var kind: String = effect.kind
 	if kind == "spell":
-		_draw_spell_effect(effect, progress, detail)
+		SpellVisuals.impact(self, effect, detail)
 		return
+	var progress := clampf(float(effect.get("age", 0.0)) / maxf(0.01, float(effect.get("duration", 1.0))), 0.0, 1.0)
 	match kind:
 		"enemy_attack":
 			CreatureEffects.strike(self, effect, progress, detail)
 		"defense":
-			FortressVisuals.defense(self, str(effect.get("defense_id", "")), position, progress, detail)
+			FortressVisuals.defense(self, str(effect.get("defense_id", "")), effect.position, progress, detail)
 		"hit":
-			BoltVisuals.impact(self, effect, progress, detail)
+			_bolts.impact(self, effect, progress, detail)
 		"boss_wave":
 			var live_actor: Dictionary = _creatures.actors.get(int(effect.get("entity_id", -1)), {})
 			CreatureEffects.special(self, effect, detail, live_actor)
@@ -1100,12 +1118,9 @@ func _draw_effect(effect: Dictionary, detail: float) -> void:
 
 func _draw_falling_spells() -> void:
 	# Render only authoritative in-flight objects. Presentation never schedules damage.
+	var tick := float(snapshot.get("tick", 0)) + _snapshot_blend
 	for falling in snapshot.get("falling_spells", []):
-		SpellVisuals.flight(self, falling, float(snapshot.get("tick", 0)) + _snapshot_blend)
-
-
-func _draw_spell_effect(effect: Dictionary, _progress: float, detail: float) -> void:
-	SpellVisuals.impact(self, effect, detail)
+		SpellVisuals.flight(self, falling, tick)
 
 
 func _draw_ice_prison(position: Vector2, radius: float, opacity: float) -> void:

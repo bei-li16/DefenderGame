@@ -28,6 +28,7 @@ func _run() -> void:
 		_swept_hits(rules)
 		_first_contact(rules)
 		_band_equivalence(rules)
+		_grid_equivalence(rules)
 		_same_tick_knockback(rules)
 		_defense_order(rules)
 		_restart_bonuses(rules)
@@ -250,6 +251,70 @@ func _same_tick_knockback(rules: Dictionary) -> void:
 		if event.type == "hit":
 			hits.append(event.projectile_id)
 	_check(hits == [9001, 9002], "Later shots missed a target knocked outside the old bounds")
+	# Activate the dense index. The launching bolt hits in column 2,
+	# then the second bolt touches the moved target in column 3 only.
+	var dense := _encounter(rules, 40)
+	for other in dense.enemies:
+		other.y_milli = 950000
+	enemy.x_milli = 600000
+	dense.enemies[0] = enemy
+	dense.projectiles = [second, first]
+	_add_misses(dense)
+	events.clear()
+	Projectiles.update(dense, events)
+	hits.clear()
+	for event in events:
+		if event.type == "hit":
+			hits.append(event.projectile_id)
+	_check(hits == [9001, 9002], "Grid missed a same-tick knockback across columns")
+
+
+func _add_misses(model: DefenderRunModel) -> void:
+	while model.projectiles.size() < Projectiles.GRID_MIN_PROJECTILES:
+		var miss := _arrow()
+		miss.entity_id += model.projectiles.size() + 100
+		miss.x_milli = -300000
+		miss.vx_milli = 0
+		miss.y_milli = -90000
+		model.projectiles.append(miss)
+
+
+func _grid_equivalence(rules: Dictionary) -> void:
+	var model := _encounter(rules, 64)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 19336
+	for i in model.enemies.size():
+		var enemy := model.enemies[i]
+		enemy.x_milli = (i % 8) << Projectiles.CELL_SHIFT
+		enemy.y_milli = (i / 8) * Projectiles.COLLISION_BAND_HEIGHT_MILLI
+		enemy.collision_radius_milli = rng.randi_range(1000, 165000)
+		enemy.hp = 0 if i % 11 == 0 else 100000
+	var contacts := 0
+	for trial in 160:
+		var arrow := _arrow()
+		arrow.damage = 1
+		arrow.x_milli = rng.randi_range(-60000, 1900000)
+		arrow.y_milli = rng.randi_range(-60000, 1050000)
+		arrow.vx_milli = rng.randi_range(-600000, 600000)
+		arrow.vy_milli = rng.randi_range(-400000, 400000)
+		arrow.hit_entity_ids = [model.enemies[trial % 64].entity_id]
+		var original := model.enemies.duplicate(true)
+		var reference: Array[Dictionary] = []
+		model._event_sequence = 0
+		model.projectiles = [arrow.duplicate(true)]
+		Projectiles.update(model, reference)
+		var expected := model.enemies
+		model.enemies = original
+		model._event_sequence = 0
+		model.projectiles = [arrow]
+		_add_misses(model)
+		var actual: Array[Dictionary] = []
+		Projectiles.update(model, actual)
+		for event in actual:
+			if event.type == "hit":
+				contacts += 1
+		_check(actual == reference and model.enemies == expected, "Dense grid changed piercing or hit order at trial %d" % trial)
+	_check(contacts > 0, "Dense equivalence test did not hit any enemies")
 
 
 func _defense_order(rules: Dictionary) -> void:

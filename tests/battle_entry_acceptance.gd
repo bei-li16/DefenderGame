@@ -28,6 +28,9 @@ func _run() -> void:
 		await _enter(10, false)
 	if failures.is_empty():
 		await _check_menu_residency()
+	if failures.is_empty():
+		_check_small_icons((current_scene as Control).theme)
+		await _check_stage_plans()
 	for error in failures:
 		push_error(error)
 	print("[ENTRY] failures=", failures.size())
@@ -37,18 +40,41 @@ func _run() -> void:
 
 
 func _enter(number: int, immediate: bool) -> void:
+	var requested := Time.get_ticks_usec()
 	app.return_to_menu()
 	await scene_changed
+	var attached := Time.get_ticks_usec()
 	await RenderingServer.frame_post_draw
+	var shown := Time.get_ticks_usec()
 	var menu := current_scene
+	var button := menu.find_child("ContinueButton", true, false) as Button
+	if not Art._textures.has("menu") or button == null or not button.is_visible_in_tree() or button.disabled or not button.get_rect().has_area():
+		failures.append("First menu frame is missing its backdrop or usable Continue button")
+		return
+	var backdrop: WeakRef = weakref(Art._textures["menu"])
 	var before: Dictionary = app.profile.duplicate(true)
-	var start := Time.get_ticks_usec()
-	var previous := start
+	# Measure complete draw-to-draw intervals, including the frame in which
+	# the last pending texture is collected and processing is switched off.
+	var previous := shown
 	var menu_peak := 0
-	while menu.is_processing() and previous - start < 10000000:
-		await process_frame
+	var peak_frame := 0
+	var peak_step := 0
+	var peak_texture := ""
+	var menu_frames := 0
+	var over_33 := 0
+	while menu.is_processing() and previous - shown < 10000000:
+		var step := int(menu.get("_warm_step"))
+		var pending := Art._pending_key
+		await RenderingServer.frame_post_draw
 		var now := Time.get_ticks_usec()
-		menu_peak = maxi(menu_peak, now - previous)
+		menu_frames += 1
+		if now - previous > 33333:
+			over_33 += 1
+		if now - previous > menu_peak:
+			menu_peak = now - previous
+			peak_frame = menu_frames
+			peak_step = step
+			peak_texture = pending + "->" + Art._pending_key
 		previous = now
 		if immediate and not Art._pending_key.is_empty():
 			break
@@ -58,11 +84,9 @@ func _enter(number: int, immediate: bool) -> void:
 		failures.append("Menu did not finish warming the battle")
 	if app.profile != before:
 		failures.append("Speculative loading mutated player progress")
-	var warm_ms := (Time.get_ticks_usec() - start) / 1000.0
+	var warm_ms := (previous - shown) / 1000.0
 	var expected := "stage_%03d" % number
-	var button := menu.find_child("ContinueButton", true, false) as Button
-	var backdrop: WeakRef = weakref(Art.texture("menu"))
-	start = Time.get_ticks_usec()
+	var start := Time.get_ticks_usec()
 	button.pressed.emit()
 	if app.current_stage_id != expected:
 		failures.append("Continue selected the wrong stage")
@@ -97,6 +121,9 @@ func _enter(number: int, immediate: bool) -> void:
 		previous = now
 	if keys != Art._textures.keys() or peak_arrows < 1 or paused:
 		failures.append("Unexpected texture miss, missing volley, or focus loss")
+	print("[MENU] stage=%d attach_ms=%.2f draw_ms=%.2f request_to_frame_ms=%.2f frames=%d over33=%d peak_frame=%d peak_step=%d pending=%s request_to_battle_ms=%.2f" % [
+		number, (attached - requested) / 1000.0, (shown - attached) / 1000.0, (shown - requested) / 1000.0, menu_frames,
+		over_33, peak_frame, peak_step, peak_texture, (first - requested) / 1000.0])
 	print("[ENTRY] stage=%d immediate=%s menu_ms=%.2f menu_peak_ms=%.2f click_to_frame_ms=%.2f max_3.5s_ms=%.2f peak_tick=%d arrows=%d" % [
 		number, immediate, warm_ms, menu_peak / 1000.0, (first - start) / 1000.0, largest / 1000.0, peak_tick, peak_arrows])
 
@@ -134,3 +161,51 @@ func _check_menu_residency() -> void:
 		if shared.get_ref() == null or Art._textures.get("anim_snail") != shared.get_ref():
 			failures.append("The guide discarded a shared next-stage texture")
 	print("[CACHE] guide_cycles=3 sheets=", Motion._frames.keys(), " textures=", Art._textures.size())
+
+
+func _check_small_icons(theme: Theme) -> void:
+	# Keep readback out of the timed draw loops and of the production cache.
+	var sheet := Art.texture("ui_symbols").get_image()
+	if sheet == null or (sheet.is_compressed() and sheet.decompress() != OK):
+		failures.append("Cannot inspect the symbol atlas")
+		return
+	var cell := sheet.get_size() / 4
+	for example in [["HSlider", "grabber", 0, 24], ["HSlider", "grabber_highlight", 0, 28],
+			["CheckBox", "checked", 14, 32], ["CheckBox", "unchecked", 15, 32]]:
+		var icon := theme.get_icon(example[1], example[0])
+		var peer := "VSlider" if example[0] == "HSlider" else "CheckButton"
+		if theme.get_icon(example[1], peer) != icon:
+			failures.append("Duplicate theme icon: " + str(example[1]))
+		var index := int(example[2])
+		var side := int(example[3])
+		var expected := sheet.get_region(Rect2i(Vector2i(index % 4, index / 4) * cell, cell))
+		expected.resize(side, side, Image.INTERPOLATE_LANCZOS)
+		var actual := icon.get_image()
+		if actual == null or actual.get_size() != Vector2i(side, side) or actual.get_data() != expected.get_data():
+			failures.append("Incorrect cropped theme icon: " + str(example[1]))
+	print("[CACHE] small_icons=4")
+
+
+func _check_stage_plans() -> void:
+	# Compare the lightweight menu preview with the full shuffled spawn plan.
+	# Go back to the original slot's stage to exercise eviction as well.
+	var menu := current_scene
+	var original := int(app.profile.highest_unlocked_stage)
+	var samples := [31, 34, 37, 40, 50, 60, 100, 1000000, original]
+	for number in samples:
+		app.profile.highest_unlocked_stage = number
+		menu.call("_show_main_navigation")
+		var started := Time.get_ticks_msec()
+		while menu.is_processing() and Time.get_ticks_msec() - started < 10000:
+			await RenderingServer.frame_post_draw
+		var stage: Dictionary = app.content.find_by_id("stages", "stage_%03d" % number)
+		var ids := PackedStringArray()
+		for group in stage["groups"]:
+			ids.append(group["enemy_id"])
+		var expected := Motion.stage_sheets(ids)
+		if menu.is_processing() or not Art._pending_key.is_empty() or menu.get("_warm_sheets") != expected:
+			failures.append("Menu did not finish the expected stage plan: %d" % number)
+		for art in Motion.SETTINGS:
+			if Art._textures.has("anim_" + art) != expected.has(art):
+				failures.append("Wrong sheet residency at stage %d: %s" % [number, art])
+	print("[CACHE] stage_plans=", samples.size(), " final_textures=", Art._textures.size())
