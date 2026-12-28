@@ -442,6 +442,23 @@ static func _validate_endless(config: Dictionary, enemy_ids: Array[String], boss
 		seen.append(id)
 	if rotation.size() != boss_ids.size():
 		_add_error(errors, "endless_stages.boss_rotation", "must_include_every_boss_once")
+	# The slot must exist, and the initial charge must leave the full 30-tick
+	# visual tell without exceeding the shortest boss cooldown.
+	var boss := _as_dictionary(rules.get("returning_boss", {}))
+	var shortest := 18000
+	for enemy in _as_array(config.get("enemies", [])):
+		if enemy is Dictionary and boss_ids.has(str(enemy.get("id", ""))):
+			shortest = mini(shortest, int(enemy.get("special_interval_ticks", 0)))
+	var boss_limits := {
+		"escort_slot_pct": 99, "first_special_ticks": shortest, "min_base_hp": 100000,
+		"hp_per_pressure": 100000, "hp_bonus_limit": 100000,
+		"min_base_coins": 100000, "min_base_xp": 100000,
+	}
+	for field in boss_limits:
+		var value: Variant = boss.get(field)
+		var minimum := 30 if field == "first_special_ticks" else 1
+		if not (value is int or value is float) or not is_finite(value) or value < minimum or value > boss_limits[field] or int(value) != value:
+			_add_error(errors, "endless_stages.returning_boss." + field, "out_of_range")
 	var limits := {"enemy_count": 1000, "wave_count": 32, "spawn_duration_ticks": 18000}
 	for field in limits:
 		var curve := _as_dictionary(rules.get(field, {}))

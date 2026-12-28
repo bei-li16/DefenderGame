@@ -20,8 +20,11 @@ Do not place an older DefenderGame.pck beside the new executable.
 VERSION 1.9.0 / 本版更新（config15 / schema6）
 Compare bow traits in research. Watch for new boss combos at half health.
 From stage 31, inspect the enemy formation and clear bonus before battle.
+Returning bosses arrive with their escorts from stage 40. Watch their
+windup and interrupt with lightning. The menu preloads the next battle.
 研究页可比较四弓特性。首领半血后会发动连招，雷系法术可打断施法。
 从第 31 关起可预览敌阵和通关加成。等级达到 99 后继续积累精英阶位。
+第 40 关起首领与护卫同波进场。主菜单会提前加载当前关卡的战斗资源。
 
 VERSION 1.8.4 / 更新记录（config14 / schema6）
 Honor descriptions now use live milestones. First clears credit crystals

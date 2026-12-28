@@ -50,6 +50,9 @@ $phase = Join-Path $target 'phase'
 $rows = [Collections.Generic.List[object]]::new()
 $watch = [Diagnostics.Stopwatch]::StartNew()
 # The viewport must be visible for timing, capture and window-state checks.
+if (Get-Process -Name Measure,Stability -ErrorAction SilentlyContinue) {
+    throw 'Another timing probe is running. Wait for it to finish before starting this measurement.'
+}
 $p = Start-Process -FilePath $exe -WorkingDirectory $target -ArgumentList ('--log-file "' + "$target\game.log" + '"') -PassThru
 while (!$p.HasExited) {
     if ($watch.Elapsed.TotalSeconds -gt 140) {

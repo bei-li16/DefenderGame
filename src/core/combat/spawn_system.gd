@@ -54,6 +54,22 @@ static func spawn_due(model, events: Array[Dictionary]) -> void:
 		var damage_scale_permille := int(scales["damage"])
 		var speed_scale_permille := int(scales["speed"])
 		var reward_scale_permille := int(scales["reward"])
+		var base_hp := int(template["hp"])
+		var base_coins := int(template.get("reward_coins", 0))
+		var base_xp := int(template.get("reward_xp", 0))
+		var special_counter := 0
+		if bool(model.stage.get("generated", false)) and template.get("tags", []).has("boss"):
+			# Keep the authored bosses intact. On their return, use common
+			# floors so the rotation back to the first boss stays rewarding.
+			var boss: Dictionary = config["endless_stages"]["returning_boss"]
+			base_hp = maxi(base_hp, int(boss["min_base_hp"]))
+			base_coins = maxi(base_coins, int(boss["min_base_coins"]))
+			base_xp = maxi(base_xp, int(boss["min_base_xp"]))
+			hp_scale_permille += mini(int(boss["hp_bonus_limit"]), int(StageCatalog.pressure_at(config, stage_number) * int(boss["hp_per_pressure"])))
+			# The first tell starts sooner. Stuns still reset the charge to
+			# zero and all subsequent casts retain the normal interval.
+			special_counter = maxi(0, int(template["special_interval_ticks"]) - int(boss["first_special_ticks"]))
+		var hp := maxi(1, base_hp * hp_scale_permille / 1000)
 		var world: Dictionary = config.get("world", {})
 		var enemy := {
 			"entity_id": model.next_entity_id,
@@ -61,16 +77,16 @@ static func spawn_due(model, events: Array[Dictionary]) -> void:
 			"name_key": str(template.get("name_key", "")),
 			"x_milli": int(world.get("enemy_spawn_x_milli", 1880000)),
 			"y_milli": int(order["y_milli"]),
-			"hp": maxi(1, int(template["hp"]) * hp_scale_permille / 1000),
-			"max_hp": maxi(1, int(template["hp"]) * hp_scale_permille / 1000),
+			"hp": hp,
+			"max_hp": hp,
 			"speed_milli_per_tick": maxi(1, int(template["speed_milli_per_tick"]) * speed_scale_permille / 1000),
 			"attack_damage": maxi(1, int(template["attack_damage"]) * damage_scale_permille / 1000),
 			"attack_interval_ticks": int(template["attack_interval_ticks"]),
 			"attack_cooldown": 0,
 			"attack_x_milli": int(template["attack_x_milli"]),
 			"armor": int(template.get("armor", 0)),
-			"reward_coins": maxi(1, int(template.get("reward_coins", 0)) * reward_scale_permille / 1000),
-			"reward_xp": int(template.get("reward_xp", 0)) * int(scales["xp"]) / 1000,
+			"reward_coins": maxi(1, base_coins * reward_scale_permille / 1000),
+			"reward_xp": base_xp * int(scales["xp"]) / 1000,
 			"collision_radius_milli": int(template.get("collision_radius_milli", 30000)),
 			"tags": template.get("tags", []).duplicate(),
 			"status_resistance_permille": int(template.get("status_resistance_permille", 0)),
@@ -97,7 +113,7 @@ static func spawn_due(model, events: Array[Dictionary]) -> void:
 			"special_interval_ticks": int(template.get("special_interval_ticks", 0)),
 			"special_damage": int(template.get("special_damage", 0)) * (damage_scale_permille if bool(model.stage.get("generated", false)) else 1000) / 1000,
 			"special_freeze_ticks": int(template.get("special_freeze_ticks", 75)),
-			"special_counter": 0,
+			"special_counter": special_counter,
 			"boss_phase": 1 if template.get("tags", []).has("boss") else 0,
 			"aftershock_ticks": 0
 		}

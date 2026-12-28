@@ -1,6 +1,6 @@
 # Windows / Godot 开发指南
 
-文档日期 2026-12-26（源码 1.8.2）
+适用版本为 v1.9.0 Windows x64。
 
 分支：`windows-godot`
 
@@ -111,7 +111,7 @@ Stage、教学、设置、应用事务、InputMap 和诊断验收：
 
 ## 4. 内容编辑
 
-规则真源是 `content/config/game_rules.json`，当前为 config version 12 / ruleset `aegis-windows-presentation-polish-v1`，回退包同步使用 `aegis-windows-fallback-presentation-polish-v1`。v12 不改倾泻分布、研究或关卡曲线，仅标识结算语义与体验修订。包括：
+战斗配置 15 使用 `content/config/game_rules.json` 的 `aegis-windows-tactics-v2`。回退包 `game_rules_fallback.json` 使用 `aegis-windows-fallback-tactics-v2`。修改数值时同步两份配置、校验、预览和实战回归。检查以下内容。
 
 - 世界、城墙、Mana 和基础弓参数。
 - 火、冰、雷三系九技能及装备、升级链。
@@ -137,7 +137,7 @@ user://logs/
 user://diagnostics/
 ```
 
-主档损坏时保留 `.corrupt-<timestamp>` 副本并尝试备份；主档存在但双档无效时进入恢复页。当前仍有“主档缺失且备份损坏会返回默认档”的边界风险，不能宣称所有双档无效情形均已安全恢复。购买、结算、教学保存成功才提交内存；设置先应用、保存失败则回滚。
+主档损坏时保留 `.corrupt-<timestamp>` 副本并尝试备份。主档缺失时也检查已有备份。仅剩损坏的备份时报告恢复失败，防止新建空档覆盖原进度。购买、结算和教学进度在保存成功后提交内存，设置先应用，保存失败时回滚。
 
 日志最多保留 5 个文件，每个最大 256 KiB，只记录白名单事件和错误码，不写完整 Profile、存档内容或本机绝对路径。设置页的“导出诊断日志”仅在玩家主动点击时生成本地 ZIP；程序不会上传或发送该文件。
 
@@ -211,21 +211,30 @@ user://diagnostics/
 
 历史记录：9月27日动画本地预览快照为 `8f3488752fbd463c0a8b1e989e120d9abdc11362`，当时生成 `Builds/Windows/DefenderGame.exe` 和 `Builds/Aegis-of-Ember-creature-animation-Windows-x64.zip`。完整门禁、包资源、EXE图形与启动通过，历史证据见 `Builds/creature-review/verification.json`。已发布v1.7.1对应 `7bf7e38`，不含此动画增量；勿混用包名和验证结果。
 
-1.8.2 本地构建输出 `Builds/Windows/DefenderGame.exe` 与 `Builds/Aegis-of-Ember-1.8.2-Windows-x64.zip`。验收后在 Builds 下生成 SHA256SUMS.txt 和 latest-rebuild.json，记录同版文件、校验值、提交和发布状态。构建产物不进 Git。
+v1.9.0 本地构建输出 `Builds/Windows/DefenderGame.exe` 与 `Builds/Aegis-of-Ember-1.9.0-Windows-x64.zip`。构建脚本生成两项 SHA-256 校验值。配套发布时再加入 PDF 的摘要，并在 `Builds/latest-rebuild.json` 记录提交、验证结果和发布状态。EXE、ZIP 和本地清单不进 Git。
 
 ### 隔离实测和清理
 
 在独立、干净的 Git 工作树中设置测试用 APPDATA，复制对应 Godot 导出模板后执行下列命令。测量期间让测试程序独占前台。保持每个目录只有一个 Godot 任务。每次给测量脚本一个全新输出目录，避免覆盖旧数据。基线可从新版工作树调用同一脚本并指定旧工作树的路径。
 
 ```powershell
-./tools/measure_release.ps1 -GodotConsole $GodotConsole -OutputDirectory "$PWD/Builds/Measurement"
+$out = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
+./tools/measure_release.ps1 -GodotConsole $GodotConsole -OutputDirectory "$out/measurement"
+./tools/measure_stability.ps1 -GodotConsole $GodotConsole -OutputDirectory "$out/stability" -Cycles 3 -Seconds 15
+& $GodotConsole --path . --resolution 1920x1080 --script res://tests/battle_entry_acceptance.gd
+& $GodotConsole --path . --resolution 1920x1080 --script res://tests/battle_entry_acceptance.gd -- --immediate
+& $GodotConsole --headless --path . --script res://tests/long_soak.gd
 & $GodotConsole --headless --path . --script res://tests/combat_integrity_acceptance.gd -- --benchmark
 & $GodotConsole --headless --path . --script res://tests/growth_acceptance.gd -- --full
 ```
 
 测量程序在 Windows Release 中临时替换入口场景。实际菜单和战斗每轮预热 1 秒、采样 2.5 秒，循环三轮，每轮切换存档。固定 1920×1080、高画质、垂直同步、种子 8301。普通战斗放置 8 敌，密集战斗放置 100 敌，技能与首领场放置 18 敌，使用高血量移动靶维持负载。每秒 30 步，最高每秒 15 轮、每轮 5 箭。该探针的 step95 包括会话更新、快照和同步信号。静止箭测试另用 performance_stress.gd。
 
-帧数据写入 frames.json，PowerShell 每隔约 85 毫秒采样 process.csv。按轮次与场景分组，以总 CPU 秒增量除以墙钟秒增量和逻辑处理器数计算整机占比。暂停与最小化时的循环次数不能代表渲染帧率。运行 clean_builds.ps1 默认预演，核对清单后加 `-Apply` 执行。实验工作树、含存档目录和未知文件必须单独核实归属。
+帧数据写入 `frames.json`，PowerShell 每隔约 85 毫秒采样 `process.csv`。按轮次与场景分组，以总 CPU 秒增量除以墙钟秒增量和逻辑处理器数计算整机占比。暂停与最小化时的循环次数不能代表渲染帧率。
+
+长跑脚本会复制所需工程文件，另行导出测试程序。请独占前台运行。每轮走四次菜单与战斗切换，统计进场和预热耗时、稳定帧时间、资源计数和进程内存。`metrics.csv` 记录分段汇总，`spikes.json` 记录超过 33.333 毫秒的帧及对应事件。三轮依次覆盖三位首领，持续施法场景使用强制补充的资源。正常成长和技能平衡另用通关脚本验证。Release 模板不提供静态内存计数时，查看进程私有内存、工作集和纹理内存，三者有重叠。
+
+运行 `clean_builds.ps1` 默认预演，核对清单后加 `-Apply` 执行。实验工作树、含存档目录和未知文件必须单独核实归属。
 
 总设计源文件与交付PDF位于 `docs/DefenderGame-design-architecture.tex` / `.pdf`。编辑时使用内置LaTeX源编辑与预览；若本机内置编译器不可用，可使用已安装的XeLaTeX导出。源文件无外部图片，使用Windows字体及ctex。以下命令在仓库根目录串行执行两遍，再检查日志与整本文档渲染：
 

@@ -2,24 +2,22 @@
 
 《余烬守望》是一款 Windows x64 离线单机城防游戏。用弩机拦截敌群，搭配火、冰、雷三系法术守住城墙。每 10 关迎战一位首领，第 31 关起进入无尽关卡。
 
-## 下载 v1.8.3
+## 下载 v1.9.0
 
 | 文件 | 用途 |
 |---|---|
-| **[Windows x64 完整游戏包（ZIP）](https://github.com/bei-li16/DefenderGame/releases/download/v1.8.3/Aegis-of-Ember-1.8.3-Windows-x64.zip)** | 推荐下载。包含游戏、操作说明和许可文件。 |
-| [独立程序 DefenderGame.exe](https://github.com/bei-li16/DefenderGame/releases/download/v1.8.3/DefenderGame.exe) | 游戏资源已内嵌，无需安装 Godot 或另行下载 PCK。ZIP 已包含此程序。 |
-| [工程设计与软件架构（v1.8.3 中文 PDF）](https://github.com/bei-li16/DefenderGame/releases/download/v1.8.3/DefenderGame-design-architecture.pdf) | 独立下载，32 页。第 13.8 节图解战术与施法提示，第 15、16 节列出性能实测和发行验证。 |
-| [SHA256SUMS.txt](https://github.com/bei-li16/DefenderGame/releases/download/v1.8.3/SHA256SUMS.txt) | 包含本版 EXE、ZIP 和 PDF 的 SHA-256 校验值。 |
+| **[Windows x64 完整游戏包（ZIP）](https://github.com/bei-li16/DefenderGame/releases/download/v1.9.0/Aegis-of-Ember-1.9.0-Windows-x64.zip)** | 推荐下载。包含游戏、操作说明和许可文件。 |
+| [独立程序 DefenderGame.exe](https://github.com/bei-li16/DefenderGame/releases/download/v1.9.0/DefenderGame.exe) | 游戏资源已内嵌，无需安装 Godot 或另行下载 PCK。ZIP 已包含此程序。 |
+| [工程设计与软件架构（v1.9.0 中文 PDF）](https://github.com/bei-li16/DefenderGame/releases/download/v1.9.0/DefenderGame-design-architecture.pdf) | 介绍四弓专长、首领连招、无尽关卡与成长公式，附实现细节和验证方法。 |
+| [SHA256SUMS.txt](https://github.com/bei-li16/DefenderGame/releases/download/v1.9.0/SHA256SUMS.txt) | 包含本版 EXE、ZIP 和 PDF 的 SHA-256 校验值。 |
 
 **首次运行**　建议先校验下载文件。将 ZIP 解压到有写入权限的新文件夹，运行 `DefenderGame.exe`。如果只下载了 EXE，也请将它放在可写目录中。
 
 **从旧版升级**　先关闭游戏并备份旧目录的 `savedata/`。在首次启动新版前，将整个 `savedata/` 文件夹复制到新版 EXE 旁。请勿复制旧版 `DefenderGame.pck`。本版沿用存档格式 6，可继续原有进度。
 
-## 源码进展
+## v1.9.0 武器战术与首领连招
 
-### v1.9.0 武器战术与首领连招
-
-上方下载区对应已发布的 v1.8.3。当前分支采用战斗配置 15，保留存档格式 6。旧存档中的金币、研究、经验和已领取的奖励可继续使用。[查看本版回归测试和性能对比](docs/v1.9.0-validation.md)。
+本版使用战斗配置 15，保留存档格式 6。旧存档中的金币、研究、经验和已领取的奖励可继续使用。[查看本版回归测试和性能对比](docs/v1.9.0-validation.md)。
 
 | 武器 | 新专长 | 推荐用法 |
 |---|---|---|
@@ -33,7 +31,10 @@
 - **研究与教学**　四弓对比页会计入现有研究和荣誉。可直接装备或前往解锁，缺少前置时可跳转到对应节点。切回研究页时保留选择和滚动位置。教学新增控场与首领攻略。
 - **无尽与成长**　第 31 关起每十关轮换三组敌阵和一场首领战。主菜单与选关卡片显示本关奖励加成。达到 99 级后，每累计 9,900 经验增加一个精英阶位。阶位根据已有经验计算，只展示成长进度。
 
-### v1.8.4 存档、荣誉与性能
+- **无尽首领战**　第 40 关起，首领在最后一波中与护卫一起入场。观察蓄力提示，先清理护卫或用雷系打断。第 31 关起提高通关金币，轮换回来的首领也有统一的基础掉落下限。
+- **切换和渲染**　主菜单分帧预载当前关卡，进入战斗后释放菜单背景，切关时复用共有动画。批量绘制同制式弩箭和敌人血条，减少百怪同屏时的 CPU 负担。图形窗口默认最高 60 FPS，避免垂直同步失效时反复绘制。战斗逻辑仍为每秒 30 步。
+
+### 本版包含的 v1.8.4 存档、荣誉与性能修复
 
 - 首通水晶计入当局荣誉，大法师的三个门槛为 30、90、160 颗。中英文说明与实际判定共用配置。
 - 低血量获胜也会覆盖旧败局。重复结算不会再发奖励，管理员同时调整两项余额只保存一次。仅剩有效备份时仍可恢复存档。
@@ -152,4 +153,4 @@ $GodotConsole = 'D:\Software\Godot-4.7.2\Godot_v4.7.2-stable_win64_console.exe'
 
 正式构建生成 `Builds/Windows/DefenderGame.exe`、`Builds/Aegis-of-Ember-<版本号>-Windows-x64.zip` 和 `Builds/SHA256SUMS.txt`。构建清单包含 EXE 和 ZIP，发布配套 PDF 时另加文档摘要。在 `Builds/` 目录也可运行上面的校验命令。EXE、PCK 和 ZIP 不纳入 Git。发行文件见 [GitHub Releases](https://github.com/bei-li16/DefenderGame/releases)。
 
-v1.8.3 工程设计文档提供 [TeX 源文件](docs/DefenderGame-design-architecture.tex) 和 [PDF 在线预览](docs/DefenderGame-design-architecture.pdf)。项目代码与原创内容采用 [MIT 许可](release/GAME_LICENSE.txt)。
+v1.9.0 工程设计文档提供 [TeX 源文件](docs/DefenderGame-design-architecture.tex) 和 [PDF 在线预览](docs/DefenderGame-design-architecture.pdf)。项目代码与原创内容采用 [MIT 许可](release/GAME_LICENSE.txt)。

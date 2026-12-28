@@ -29,9 +29,18 @@ static func stage_sheets(enemy_ids: PackedStringArray) -> Dictionary:
 	return required
 
 
+static func retain_sheets(required: Dictionary) -> void:
+	# Release both owners before requesting new sheets. The guide also uses
+	# this cache, but its portraits must not pin three unused boss atlases.
+	for art in SETTINGS:
+		if not required.has(art):
+			_frames.erase(art)
+			Art.release_texture("anim_" + art)
+
+
 static func prepare_stage(enemy_ids: PackedStringArray) -> void:
-	# Keep shared sheets across retries. Evict every owner of an unused sheet.
 	var required := stage_sheets(enemy_ids)
+	retain_sheets(required)
 	for art in SETTINGS:
 		if required.has(art):
 			Art.texture("anim_" + art)
@@ -39,9 +48,6 @@ static func prepare_stage(enemy_ids: PackedStringArray) -> void:
 			rectangle(art, 0, 0, Vector2.ZERO)
 			for frame in COLUMNS:
 				cell(art, 0, frame)
-		else:
-			_frames.erase(art)
-			Art.release_texture("anim_" + art)
 
 
 static func cell(art: String, row: int, frame: int) -> AtlasTexture:

@@ -15,10 +15,10 @@
 \definecolor{Teal}{HTML}{106E75}
 \definecolor{Pale}{HTML}{EAF3F4}
 \definecolor{Muted}{HTML}{485F6E}
-\newcommand{\GameVersion}{1.8.3}
-\newcommand{\BuildID}{7a306cd}
-\newcommand{\ReleaseURL}{https://github.com/bei-li16/DefenderGame/releases/tag/v1.8.3}
-\hypersetup{colorlinks=true,linkcolor=Ink,urlcolor=Teal,pdftitle={余烬守望 v1.8.3 · 工程设计与软件架构},pdfauthor={DefenderGame},pdfsubject={Windows x64 游戏机制、战术提示、施法交互与发行验证},bookmarksnumbered=true,bookmarksopen=true,bookmarksopenlevel=1}
+\newcommand{\GameVersion}{1.9.0}
+\newcommand{\BuildID}{config 15\quad / \quad schema 6}
+\newcommand{\ReleaseURL}{https://github.com/bei-li16/DefenderGame/releases/tag/v1.9.0}
+\hypersetup{colorlinks=true,linkcolor=Ink,urlcolor=Teal,pdftitle={余烬守望 v1.9.0 · 工程设计与软件架构},pdfauthor={DefenderGame},pdfsubject={Windows x64 游戏机制、四弓战术、首领阶段、成长经济与发行验证},bookmarksnumbered=true,bookmarksopen=true,bookmarksopenlevel=1}
 \ctexset{section={format=\Large\bfseries\color{Ink},beforeskip=14pt,afterskip=6pt},subsection={format=\large\bfseries\color{Teal},beforeskip=10pt,afterskip=4pt},subsubsection={format=\normalsize\bfseries\color{Ink}}}
 \setlength{\parskip}{4pt}
 \setlength{\parindent}{2em}
@@ -65,17 +65,17 @@
 \vspace{5mm}
 {\renewcommand{\arraystretch}{2.15}
 \begin{tabularx}{\linewidth}{@{}>{\bfseries\color{Ink}}l@{\hspace{14mm}}Y@{}}
-发行版本 & \code{1.8.3-windows}\quad Windows x64 单机版\\
-源码基线 & \code{windows-godot}\quad 标签 \code{v1.8.3}\quad 提交 \code{7a306cd}\\
+发行版本 & \code{1.9.0-windows}\quad Windows x64 单机版\\
+源码基线 & \code{windows-godot}\quad 标签 \code{v1.9.0}\\
 运行环境 & Godot 4.7.2 Stable\quad OpenGL Compatibility\\
-规则与存档 & 配置版本 14\quad 存档格式 6\quad 每秒 30 个模拟步\\
-发布日期 & 2026 年 12 月 26 日\\
+规则与存档 & 配置版本 15\quad 存档格式 6\quad 每秒 30 个模拟步\\
+兼容范围 & 支持 v1.8.3 玩家档案及共享设置\\
 \end{tabularx}}
 \vfill
 \noindent{\large\bfseries\color{Teal}本版阅读重点}\par
-\note{第 5 至 12 节说明战斗、研究、成长和存档。第 \ref{sec:hints} 节追踪主菜单战术提示与战斗操作提示，解释选技、取消和缩放时的界面变化。第 15、16 节给出两版性能实测、回归结果与发行文件校验值。}
+\note{第 6、7 节说明四弓的命中特性与三系控场。第 9 至 11 节给出首领半血连招、无尽关阵型和满级后的精英阶位。第 12 至 16 节介绍存档恢复、资源预载、界面反馈、性能复测与发行文件校验。}
 \vspace{8mm}
-\noindent\href{https://github.com/bei-li16/DefenderGame/tree/v1.8.3}{查看标签源码}\qquad\href{\ReleaseURL}{下载 v1.8.3 发行版}
+\noindent\href{https://github.com/bei-li16/DefenderGame/tree/v1.9.0}{查看标签源码}\qquad\href{\ReleaseURL}{下载 v1.9.0 发行版}
 \end{titlepage}
 
 \pagenumbering{roman}
@@ -85,26 +85,26 @@
 
 \section{分析范围与工程结论}
 \subsection{版本标识}
-v1.8.3 新增主菜单战术提示和战斗操作提示，沿用 v1.8.2 的战斗数值与存档格式。
+v1.9.0 为四弓加入独立特性，首领半血后改变攻势。第 31 关起加入阵型与分段奖励，99 级后继续累计精英阶位。
 
 \begin{tabularx}{\linewidth}{@{}P{35mm}Y@{}}
 \toprule
 标识 & 本版取值与使用位置\\\midrule
-应用版本 & 项目和新写入的存档使用 \code{1.8.3-windows}。窗口标题显示 v1.8.3，Windows 文件版本与产品版本均为 1.8.3.0。\\
-玩法配置 & \code{config_version = 14}。主规则与回退规则使用相同玩法字段，构建清单另存主配置文本的 SHA-256。\\
-存档格式 & \code{schema_version = 6}。可直接读取 v1.8.2 的同格式存档。已拥有的旧弓由应用层补齐解锁记录。\\
-奖励规则 & 主配置为 \code{aegis-windows-growth-v1}，回退配置为 \code{aegis-windows-fallback-growth-v1}。以对局和规则标识共同去重。\\
+应用版本 & 项目和新写入的存档使用 \code{1.9.0-windows}。窗口标题显示 v1.9.0，Windows 文件版本与产品版本均为 1.9.0.0。\\
+玩法配置 & \code{config_version = 15}。构建清单记录源码提交与主配置文本的 SHA-256。\\
+存档格式 & \code{schema_version = 6}。可直接读取 v1.8.3 的同格式存档，旧档的累计经验参与精英阶位计算。\\
+奖励规则 & 主配置为 \code{aegis-windows-tactics-v2}，回退配置为 \code{aegis-windows-fallback-tactics-v2}。以对局和规则标识共同去重。\\
 \bottomrule
 \end{tabularx}
 
 \subsection{工程规模与职责}
-标签内有 49 个生产脚本和 3 个场景。测试目录顶层有 36 个 GDScript 文件，另有保存失败测试替身。素材目录含 43 张 PNG 和 24 段 WAV。GameArt 的 29 个逻辑键映射到 28 张不同的 PNG，其中弩塔和弩机共用一张图。
+生产代码有 49 个脚本和 3 个场景。素材目录有 43 张 PNG 和 24 段 WAV。GameArt 的 29 个逻辑键映射到 28 张不同的 PNG，其中弩塔和弩机共用一张图。
 
 \begin{tabularx}{\linewidth}{@{}P{28mm}Y@{}}
 \toprule
 维度 & 运行范围\\\midrule
 战斗 & 4 把弓、3 系共 9 个法术、6 类普通敌人、3 位首领，以及熔岩护城河和魔法塔。\\
-成长 & 5 个研究页共 32 个节点，17 项持续成长、15 项有限。8 条荣誉链各 3 级，玩家显示等级最高 99。\\
+成长 & 5 个研究页共 32 个节点，17 项持续成长、15 项有限。8 条荣誉链各 3 级，99 级后每 9900 经验晋升精英一阶。\\
 关卡 & 关卡 1 至 30 使用编排数据，31 起按需生成，关卡编号是 10 的倍数时出现首领。\\
 持久化 & 3 个本地存档槽，共用一份设置。玩家档案保存奖励账本和各关最佳结果。\\
 \bottomrule
@@ -143,8 +143,8 @@ FR-070 至 083 & 成长、奖励、校验、随机与调试回放见第 8、11�
 
 \subsection{界面与输入契约}
 \begin{itemize}
-\item 顶部弓图标可换弓或定位解锁研究。火、冰、雷各有一个装备槽，可在顶部或研究详情换装。主页用三枚图标说明法术效果，详见第 \ref{sec:hints} 节。
-\item 选关每页最多 20 张卡片。编号输入上限为最高已解锁关卡。定位后滚动到目标卡片，锁定关卡只可预览。
+\item 顶部可换弓、定位解锁研究及切换三系法术。攻击研究、武器研究和教学均可进入四弓对比。教学分为基础操作、控场配合和首领攻略。
+\item 选关每页最多 20 张卡片，显示敌阵、出怪计划、通关收益与首领。输入编号可定位已解锁关卡，锁定卡片只可预览。
 \item 默认在战场内自动连射。选技、指针离场或遇到阻断射击的控件时停射。关闭自动射击后按住左键射击。
 \item 按 1、2、3 选择火、冰、雷，按住左键瞄准，松开施法。I 阶指定落点，II 阶指定散布中心，III 阶覆盖全场。拖出窗口或在接收鼠标输入的控件上松开会取消。右键取消选技，Esc 优先取消选技，再按可暂停。
 \item 同一步内可选技并按下、松开左键。输入层暂存待选技能，快照到达后以模型为准。模型拒绝施法时保留选技，成功后恢复准星。
@@ -211,16 +211,16 @@ Windows x64 离线运行。逻辑画布为 $1920\times1080$，启动窗口为 $1
 \toprule
 GameApp 接口 & 校验与提交顺序\\\midrule
 \code{start_stage} & 检查内容、规范关卡编号和解锁进度。生成 16 字节随机对局标识。种子参数为 0 时取当前 Unix 秒数的低 31 位。切场景后由 RunOrchestrator 复核并深复制配置和档案。\\
-\code{purchase_upgrade} & 核对节点、上限、前置、币种及余额。购买成功后在候选档案中累计消费、解锁弓或装备技能，写盘成功才更新当前档案。\\
+\code{purchase_upgrade} & 核对节点、上限、前置、币种及余额。在候选档案中累计消费、解锁弓或装备技能，写盘成功后更新当前档案。\\
 \code{select_weapon} 与 \code{select_skill} & 检查装备资格并保存选择。更换技能只更新对应元素槽。\\
-\code{settle_run} & 检查奖励键，在副本上结算普通收益、荣誉、首通水晶、关卡解锁和最佳记录，保存成功后通知界面。\\
+\code{settle_run} & 查重后结算普通收益、首通水晶、荣誉、关卡与最佳记录，合并待保存的游玩时间。成功后通知界面。\\
 \code{update_setting} & 先应用新设置，写盘失败时回滚并重新应用旧设置。\\
-\code{switch_save_slot} & 尝试刷新旧槽游玩时间，读取并保存目标档案，再保存活动槽设置，最后切换内存状态。\\
+\code{switch_save_slot} & 先刷新旧槽时间，失败即停止。再读取并保存目标档案，保存槽位设置，最后切换内存状态。\\
 \bottomrule
 \end{tabularx}
 
 \subsection{失败处理与边界}
-结算保存失败后可重试，未保存的胜利不开放下一关。每 30 秒尝试保存累计游玩时间的整数秒，失败时将这部分时间退回缓冲区。关闭窗口时也尝试刷新。按槽替换单个文件的保护范围不涵盖多次独立写入，例如切槽时的设置和档案。
+结算失败可重试，未保存的胜利不开放下一关。游玩时间累计满 30 秒时尝试写入整数秒，成功后才扣除这些秒数。失败时保留缓冲，自动重试间隔 30 秒。关闭窗口也尝试刷新。独立文件的多次写入边界见第 12 节。
 \source{src/autoload/game_app.gd, src/application/run_orchestrator.gd, src/application/upgrade_service.gd}
 
 \clearpage
@@ -229,7 +229,7 @@ GameApp 接口 & 校验与提交顺序\\\midrule
 \subsection{核心状态}
 RunModel 在 \code{setup} 时深复制配置和档案，解析关卡、武器与技能，缓存攻击、技能及设施属性。未拥有的弓回退到守望长弓。开局重置瞄准点至 $(1200,540)$，清空实体、法术与冷却，重建出怪队列。出怪、战斗、投放使用独立随机数流。
 
-敌人与箭共用自增 ID。坐标以千分之一逻辑像素存储，30 步为 1 秒。生命、法力、伤害、货币均为整数。方向归一化、接触点和飞行巡逻用到浮点运算。
+敌人与箭共用自增 ID。坐标以千分之一逻辑像素存储，30 步为 1 秒。图形窗口默认最高 60 FPS，防止垂直同步失效时空转。生命、法力、伤害、货币均为整数。方向归一化、接触点和飞行巡逻用到浮点运算。
 
 \subsection{每个模拟步的执行顺序}
 \begin{enumerate}
@@ -237,9 +237,9 @@ RunModel 在 \code{setup} 时深复制配置和档案，解析关卡、武器与
 \item 执行到期出怪。满员时延后出怪。
 \item 依序处理输入。若未选技且射击冷却已归零，收到开火命令时立即发箭。处理完命令后，若仍在开火则再次检查这两个条件。
 \item 处理到期的法术发射和落击，再按间隔恢复法力。
-\item 更新敌人的冻结、毒伤、灼烧和控制状态，再处理移动、普通攻击和首领特殊行为。
+\item 更新敌人的状态与持续伤害，检查首领转阶段。未受控时处理移动、普攻、余雷与特殊攻击。战吼加速在全部敌人行动后生效。
 \item 依次更新护城河、魔法塔及箭矢。新发射的箭在本步即可命中。
-\item 逆序移除死亡敌人，累计击杀与奖励，判定胜负，按事件类别优先级和序号排序返回。
+\item 逆序清除死亡敌人，复查存活首领的阶段，累计击杀与奖励。判定胜负，按事件类别优先级和序号排序返回。
 \end{enumerate}
 墙血归零后停止敌方攻击，本步仍结算设施、箭和死亡，同时清场也判负。墙存活且出怪完毕、场上无敌人时判胜。终局清除法术并停射，后续 \code{step} 返回空事件。
 
@@ -255,9 +255,9 @@ Snapshot & 含城防、法力、波次、装备、选中技能、敌人、箭矢
 Result & 对局、关卡、胜负、击杀、奖励、剩余墙血占比、武器、首领击杀与施法统计。\\
 \bottomrule
 \end{tabularx}
-启动时先发快照，每步先发非空事件再发快照，终局只发一次结束信号。落击伤害先结算，事件排序后 \code{skill_pulse} 却先于 \code{damage} 发出。
+启动时及每步结束时，仅在有订阅者时发送表现快照。非空事件先于快照，终局只发一次结束信号。落击伤害先结算，排序后 \code{skill_pulse} 先于 \code{damage} 发出。
 
-\code{current_snapshot()} 含箭的命中历史，\code{presentation_snapshot()} 仅保留箭的实体 ID、武器 ID、位置与速度。两者都深复制敌人及其嵌套状态。
+\code{current_snapshot()} 深复制敌人与箭，含命中历史。\code{presentation_snapshot()} 只复制敌人显示字段和独立标签数组，箭仅保留实体 ID、武器 ID、位置与速度。设施快照另列冰封剩余步数。
 \source{src/core/combat/run_model.gd, src/application/game_session.gd}
 
 \clearpage
@@ -284,7 +284,7 @@ Result & 对局、关卡、胜负、击杀、奖励、剩余墙血占比、武�
 飓风长弓 & 9/3 & 3.33 & 10 & 174\\
 幻影长弓 & 8/2 & 3.75 & 15 & 124\\\bottomrule
 \end{tabularx}
-幻影长弓沿用 v1.8.2 调整后的 8 步基础间隔。敏捷 5 级升至 6 级时，间隔从 3 步缩至 2 步，每秒 10 轮提高到 15 轮。每轮 5 支时可达每秒 75 支，单箭飞行速度不变。
+幻影长弓的敏捷从 5 级升至 6 级时，间隔由 3 步缩至 2 步，齐射由每秒 10 轮提高到 15 轮。每轮 5 支时可达每秒 75 支，单箭飞行速度不变。
 
 \subsection{有效攻击公式}
 令 $D_0$ 为模板伤害、$S$ 为力量等级、$F$ 为当前弓锻造等级、$H$ 为武器伤害荣誉比例。先计算荣誉，再计算锻造，每步向下取整。
@@ -300,14 +300,32 @@ D=\max(1,\lfloor Bm/1000\rfloor).
 例如飓风长弓多重箭 9 级时，$n_0=3$、$n_r=5$、$m_r=900$，实际发射 5 支，倍率为 2700‰。每箭独立抽取暴击与强力射击，暴击直接伤害为 $2D$，毒伤按 $D$ 计算。极高等级按研究目录的安全上限处理。
 
 \clearpage
+\subsection{命中特性与战术选择}
+设 $Q$ 为发射时确定的直击伤害，普通箭取 $D$，暴击箭取 $2D$。$a$ 为本次命中的敌方护甲。每把弓只在满足自身条件时改变结算。下表的伤害均为扣甲前数值。
+
+\begin{tabularx}{\linewidth}{@{}P{23mm}P{24mm}Y@{}}
+\toprule
+武器 & 适合战况 & 触发条件与结算\\\midrule
+守望长弓 & 首领持久战 & 同一轮齐射首次命中首领时回复 1 点法力，受上限约束。满法力时也会耗掉本轮机会。\\
+震击长弓 & 重甲推进 & 直击时忽略 50\% 护甲。先补回 $\lfloor 0.5a\rfloor$ 点伤害，再按统一流程扣甲。目标护甲和其他伤害源保持原值。\\
+飓风长弓 & 空袭与散兵 & 命中带 \code{flying} 标签的目标时增加 $\lfloor 0.15Q\rfloor$ 点直伤。天穹掠袭者和风暴女王均符合条件。\\
+幻影长弓 & 纵列密集 & 同一支箭已经命中 $j$ 个不同敌人时，本次增加 $\lfloor0.10jQ\rfloor$。第二个目标加 10\%，第三个目标加 20\%。\\
+\bottomrule
+\end{tabularx}
+
+\textbf{算例。}无加成、未暴击时，震击长弓对护甲 18 的重甲卫士造成 $52+9-18=43$ 点伤害。幻影长弓沿同一射线依次穿过三名护甲为 2 的熔岩兵，分别造成 38、42、46 点伤害。条件增伤不计入毒伤。
+
+\textbf{对比与换装。}四弓对比按当前研究和荣誉计算每箭伤害、每轮箭数、每秒轮数和穿透数。表内每箭伤害为 $D$。按战况选择时高亮建议行，点击行内操作才装备已拥有的弓，或前往对应解锁节点。研究页可跳至本页第一个未满足的前置节点。
+
 \subsection{投射物与防御计算}
-箭从 $(245,555)$ 发射，每支箭单独归一化方向向量。飓风长弓未研究多重箭时，相邻瞄准点纵向相隔 42 像素。研究后各弓均为 90 像素，偶数支以半间距对称展开。每步按 120 像素高的水平带索引存活敌人，以扫掠范围和实时横坐标筛选候选。线段与扩大碰撞圆首次相交即接触，半径为敌人与箭的半径之和。初始重叠时接触参数为 0，同时接触时优先实体 ID 较小者。
+箭从 $(245,555)$ 发射，每支单独归一化方向。飓风长弓未研究多重箭时，相邻瞄准点纵向相隔 42 像素。研究后各弓均为 90 像素，偶数支以半间距对称展开。每步按 120 像素高的水平带索引存活敌人。先剔除整段射程外的敌人，再用线段与扩大碰撞圆的首次交点判定命中，半径为敌人与箭的半径之和。重叠时接触参数为 0，同时接触时优先实体 ID 较小者。
 
 \code{hit} 事件携带接触坐标。普通箭首次命中后移除。幻影箭有两次穿透，命中后在同一扫掠段继续检索，按接触顺序最多命中三个不同目标，可在同一步完成。历史命中 ID 随箭保留，避免重复伤害。箭龄超过 90 步或超出战场边界 100 像素后，在本步碰撞处理完毕时移除。
 
-对敌伤害先算对应抗性，再扣护甲，最低为 1。当前 9 种敌人的元素与毒伤抗性均默认为 0。箭的直接伤害与魔法塔伤害仅扣护甲。状态抗性可缩短法术后效与毒伤的持续时间，击退抗性折减强力射击的击退距离。敌人横坐标限制在攻击位置与出怪边界之间。续毒取较长时长和较高伤害，沿用原计时。城墙按装甲减伤，最低可降至 0。
+伤害先算对应抗性，再扣护甲，最低为 1。九种敌人的元素与毒伤抗性均为 0。状态抗性缩短法术后效与毒伤时长，击退抗性折减强力射击的距离。击退后更新横向筛选边界，敌人横坐标限制在攻击线与出怪边界之间。续毒取较长时长和较高伤害，沿用原计时。城墙受装甲保护，单次墙伤最低为 0。
 \source{src/core/rules/attack_catalog.gd, src/core/combat/projectile_system.gd, tests/bolt_presentation_acceptance.gd}
 
+\clearpage
 \nextsection{三元素九技能与倾泻调度}
 \subsection{基础配置总表}
 I 阶取未研究值，II、III 阶取刚解锁值，均不含荣誉和通用研究。$D/r$ 表示直击伤害与半径，$S/R$ 表示溅射峰值与外半径。所有半径以逻辑像素计，冷却以秒计。
@@ -329,12 +347,30 @@ I 阶取未研究值，II、III 阶取刚解锁值，均不含荣誉和通用研
 \subsection{投放与合法性}
 依次校验定义、解锁、装备、冷却、法力和边界。I、II 阶要求 $x\in[210,1920]$、$y\in[0,1080]$。III 阶忽略传入坐标，锚点为 $(1065,540)$。在拦截鼠标的控件上松开会取消拖放。模型拒绝施法时不扣法力、不生成计划、不消耗技能随机数。
 
-\clearpage
 \subsection{发射时序与落点}
 成功时只扣一次法力，计一次施法，清除选技，并向同系三项技能写入相同冷却。II、III 阶的发射窗口为 3 秒。首发在当前步，其余发射时刻在第 1 至 89 步中不放回抽取，偶然形成等差序列时再作调整。火、冰飞行 18 步，雷飞行 10 步，最后一发可在窗口结束后才命中。
 
 II 阶从投放圆盘与战场的交集内随机选点，最多尝试 128 次后回退目标点。III 阶每发在整个战场独立取横纵坐标，允许扎堆、重复和空隙。研究只改变单次落击的范围与效果，投放区域、发数和发射时序保持不变。
 
+\begin{center}
+\begin{tikzpicture}[x=1.13mm,y=1mm,font=\small]
+\draw[draw=Muted,-{Stealth[length=2mm]}] (0,0)--(111,0);
+\foreach \x in {0,10,18,89,99,107}{
+  \draw[Muted] (\x,-1)--(\x,1);
+  \node[below,text=Muted,font=\footnotesize] at (\x,-1) {\x};
+}
+\foreach \y/\l/\lo/\hi/\col in {24/发射/0/89/Ink,15/雷落击/10/99/Teal,6/火冰落击/18/107/Teal}{
+  \node[left,text=Ink] at (-1,\y) {\l};
+  \fill[\col!12,rounded corners=1pt] (\lo,\y-3) rectangle (\hi,\y+3);
+  \draw[\col,line width=1pt] (\lo,\y)--(\hi,\y);
+  \fill[\col] (\lo,\y) circle (1.1mm);
+  \draw[\col,fill=white,line width=0.7pt] (\hi,\y) circle (1.1mm);
+}
+\node[text=Muted,font=\footnotesize] at (48,-12) {横轴为相对施法步数。实心点表示首发，空心点表示最晚可能时刻。};
+\end{tikzpicture}
+\end{center}
+
+\clearpage
 \subsection{单发伤害与状态}
 按落地时敌人中心到落点的距离 $d$ 计算单次伤害。先比较距离平方，仅溅射区需要求平方根。
 \[
@@ -351,8 +387,8 @@ D,&d\leq r,\\
 \toprule
 系列 & I、II、III 阶的基础后效，时间以模拟步计\\\midrule
 火 & 每 15 步灼烧 9/12/16，持续 75/90/120 步。火法与护城河共享一次灼烧计时。刷新时取较长剩余时间和较高有效伤害，不推迟下次跳伤。过期后重新点燃只用新来源的伤害。\\
-冰 & 冻结 24/60/105 步，随后以原速的 45/35/25\% 移动，持续 120/180/240 步。冻结或眩晕期间不消耗减速时长。\\
-雷 & 眩晕 36/54/78 步，将普通攻击剩余冷却至少提高到当前眩晕时长，并重置首领特殊攻击计数。\\
+冰 & 冻结 24/60/105 步，随后以原速的 45/35/25\% 移动，持续 120/180/240 步。冻结或眩晕期间不消耗减速时长。冻结暂停首领特殊计数，取消待发余雷。\\
+雷 & 眩晕 36/54/78 步，将普通攻击剩余冷却至少提高到当前眩晕时长，重置首领特殊攻击计数并取消待发余雷。\\
 \bottomrule
 \end{tabularx}
 法术后效与毒伤的持续时间按状态抗性缩短，抗性上限 950‰，正时长至少保留 1 步。护城河直接传入 60 步灼烧时长。眩晕时毒伤和灼烧照常计时。
@@ -362,6 +398,11 @@ D,&d\leq r,\\
 半径与控制等附加效果按相同点数公式计算，但先将 $L$ 限制在 20 级，故 II、III 阶最多计 19 点。每点两种半径各加 1，火持续加 6 步，冰冻结加 3 步、减速持续加 6 步且速度比例减 10‰（最低 100‰），雷眩晕加 2 步。通用范围每级再加 3\%，最高 15\%。通用冷却研究每级缩短 3 步，最高 6 级。
 
 例如 III 阶技能 20 级、通用范围 5 级时，火、冰、雷的直击/溅射半径依次为 119.6/188.6、125.35/200.1、119.6/194.35。之后继续升级只提高伤害。
+
+\subsection{从预警到打断的时间窗口}
+法术在命中时施加控制。风暴女王第二阶段的主击与余雷相隔 30 步。一阶雷法从发射到落击需要 10 步，若命中时余雷尚未触发即可打断。改用一阶冰法需要 18 步。若落击和余雷在同一步到期，先执行法术落击，再执行敌人行动。
+
+\textbf{命中约束。}一阶法术仍需预判移动。二、三阶法术在范围内随机投放，即使及时施法，也可能在读条结束前没有一发命中首领。冻结与眩晕可取消待发余雷，已结算的墙伤和设施冰封不会撤销。
 \source{src/core/combat/skill_system.gd, src/core/rules/skill_catalog.gd, content/config/game_rules.json}
 
 \clearpage
@@ -467,17 +508,17 @@ P(L)=\min\!\left(9\times10^{15},\,A+\left\lceil s(L-M+1)^{1.15}\right\rceil\righ
 \textbf{普攻时序。}到线后的下一次行动才能攻击。攻击后先用 $I$ 次行动将冷却减至 0，再于下一次行动出手。持续在攻击线且未受控时，两次普攻间隔为 $(I+1)/30$ 秒。例如熔岩兵的冷却配置为 25 步，两次攻击相隔 26 步。
 
 \subsection{首领规则}
-每 10 关出现一名首领，按余烬督军、霜痕巨人、风暴女王轮换。第 10、40、70 关出现督军，第 20、50、80 关出现巨人，第 30、60、90 关出现女王。生成时发出警告并显示独立血条，死亡与奖励沿实体生命周期结算。
+每 10 关出现一名首领，按督军、巨人、女王轮换。生成时进入第一阶段，存活且生命不高于上限的一半时进入第二阶段，仅转换一次。
 
 \begin{tabularx}{\linewidth}{@{}P{23mm}P{31mm}rY@{}}
 \toprule
-首领 & 规则标识 & 周期 & 触发效果\\\midrule
-余烬督军 & \code{war_cry} & 180 步 & 基础墙伤 20。\\
-霜痕巨人 & \code{frost_nova} & 150 步 & 两种设施的剩余冷却至少为 90 步，不造成直接墙伤。\\
-风暴女王 & \code{storm_surge} & 120 步 & 基础墙伤 30。\\
+首领 & 规则标识 & 周期 & 第一阶段与半血后的变化\\\midrule
+余烬督军 & \code{war_cry} & 180 步 & 墙伤 20。第二阶段额外让在场小怪移速提高 25\%，持续 45 步。\\
+霜痕巨人 & \code{frost_nova} & 150 步 & 不扣墙血。护城河和魔法塔冰封时间由 90 步延长至 120 步。\\
+风暴女王 & \code{storm_surge} & 120 步 & 墙伤 30。第二阶段在 30 步后追加一次半伤余雷，单独扣除城墙装甲。\\
 \bottomrule
 \end{tabularx}
-特殊攻击在行进中也会计时，满周期触发后归零。冰冻、眩晕暂停行动和计数，雷系命中还会重置特殊计数。第 1 至 30 关的特殊墙伤取模板值，生成关再乘关卡伤害倍率。城墙装甲对普通攻击和特殊墙伤都有效。
+移动时也累计特殊攻击计数。第 10、20、30 关按表中周期起算。第 40 关起，首领出场自带部分计数，未受控时第 60 个行动步首次发动，之后按原周期。冰冻暂停计数，眩晕清零，恢复后须重新蓄满。表内墙伤在生成关乘伤害倍率后取整，余雷再减半向下取整。
 
 \clearpage
 \subsection{防御设施}
@@ -491,60 +532,107 @@ P(L)=\min\!\left(9\times10^{15},\,A+\left\lceil s(L-M+1)^{1.15}\right\rceil\righ
 两种设施都从 $L=1$ 启用，范围按城墙 $x=210$ 计算。无目标时保留就绪状态。城墙初始生命 650，城墙加固每级增加 35，再乘荣誉加成。城墙装甲每级抵消 3 点单次墙伤，最低可降至 0。
 
 \textbf{燃烧续期。}护城河与火系技能共用 \code{SkillSystem.apply_burn}。已有燃烧时取较高单次伤害和较长剩余时长，下次跳伤取旧倒计时与新间隔的较小值，避免重复点燃推迟伤害。燃烧已结束则按新来源重新计时和定伤。护城河传入完整 60 步，火系技能先按状态抗性折算持续时间。
+
+\subsection{阶段切换与控制反馈}
+\textbf{阶段判定。}本步法术与持续伤害可以在首领行动前触发转阶段。设施和箭矢在其行动后命中，移除死亡敌人时再次检查幸存首领。转换发出 \code{boss_phase}，保留已累积的特殊攻击计数。直接击杀不会额外触发第二阶段。
+
+\textbf{战吼。}所有敌人完成当步行动后，给仍存活的非首领单位设置 45 步加速。下步起先按减速比例取整，再乘 125\% 取整。冰冻或眩晕会继续消耗加速时长。后续新生成的敌人不追补这次加速。
+
+\textbf{冰封。}新星将两种设施的剩余冷却提高到至少本次冰封时长，另记独立的冰封倒计时。即使设施尚有自身冷却，冰封结束后也会解除冰面提示。弩机和玩家施法不受该计时器限制。
+
+\textbf{余雷。}主击后继续累计下一轮特殊攻击计数，同时递减余雷计数。女王被击杀、冻结或眩晕时取消待发余雷。余雷自身不会再生成余雷。第 30 关城墙装甲 5 级时，主击实扣 $30-15=15$，余雷实扣 $\max(0,15-15)=0$。
+
+\begin{center}
+\begin{tikzpicture}[node distance=6mm,box/.append style={text width=37mm,font=\small}]
+\node[box] (first) {半血后主击\\墙伤独立结算};
+\node[box,right=of first] (pending) {余雷蓄力\\剩余 30 步};
+\node[box,right=of pending] (hit) {计时归零\\半伤并再扣甲};
+\node[box,below=of pending,text width=65mm] (cancel) {冻结、眩晕或击杀女王，取消余雷};
+\draw[flow] (first)--(pending);
+\draw[flow] (pending)--(hit);
+\draw[flow] (pending)--(cancel);
+\end{tikzpicture}
+\end{center}
 \source{src/core/combat/spawn_system.gd, src/core/combat/defense_system.gd, src/core/combat/run_model.gd, src/core/combat/skill_system.gd}
 
+\clearpage
 \nextsection{无尽关卡生成与难度曲线}
 \subsection{编号与有界生成}
 \code{StageCatalog.describe} 返回选关页所用的摘要，每页 20 关。\code{resolve} 仅展开当前生成关的出怪计划。编号采用 \code{stage_} 加至少三位十进制数字，如 \code{stage_001}、\code{stage_1000}。拒绝 \code{stage_1}、\code{stage_0001} 等别名，避免同关使用多个奖励键。编号上界为 $2^{53}-1$。
 
 \textbf{第 1 至 30 关。}按配置逐组出怪，从第 24 步开始，每组结束后在原出怪间隔上再加 36 步。第 $N$ 关的生命、伤害、移速、普通怪数量和击杀金币倍率（千分数）为 $\min(C,1000+k(N-1))$，对应 $(k,C)$ 分别为 $(32,1850)$、$(22,1600)$、$(8,1320)$、$(12,1450)$、$(55,2800)$。每组普通怪数量向上取整，首领数量固定，击杀经验倍率为 1000。
 
-\textbf{第 31 关起。}令 $d=N-30$，$p=\log_2(1+d/30)$。生命、伤害、移速、击杀金币与经验倍率从第 30 关的数值接续。
+\textbf{第 31 关起。}令 $d=N-30$，$p=\log_2(1+d/30)$。生命、伤害、移速、击杀金币与经验倍率从第 30 关的数值接续。所有倍率以千分数表示。
 \begin{tabularx}{\linewidth}{@{}P{35mm}Y@{}}
 \toprule
 参数 & 生成公式\\\midrule
 敌人总数 & $\min(360,70+\lfloor42p\rfloor)$。首领关再加 1。\\
 波数 & $\min(12,4+\lfloor2p\rfloor)$。\\
 出怪计划窗口 & $\min(5400,1260+\lfloor660p\rfloor)$ 步。\\
-生命倍率(‰) & $1850+\lfloor900p+18d^{0.72}\rfloor$。\\
+生命倍率(‰) & $H=1850+\lfloor1800p+18d^{0.72}\rfloor$。\\
 伤害倍率(‰) & $1600+\lfloor450p+10d^{0.62}\rfloor$。\\
 移速倍率(‰) & $\min(1600,1232+\lfloor60p\rfloor)$。\\
 击杀金币倍率(‰) & $2595+\lfloor350p\rfloor$。\\
 击杀经验倍率(‰) & $1000+\lfloor180p\rfloor$。\\
 \bottomrule
 \end{tabularx}
-\clearpage
+
+\textbf{再度出场的首领。}第 40 关起，首领生命按下式计算，$h$ 为第 9 节的模板生命。
+\[
+  \left\lfloor \max(4200,h)\cdot\frac{H+\min(7500,\lfloor5000p\rfloor)}{1000}\right\rfloor
+\]
+首领击杀奖励的基础值最低为 360 金币、145 经验。各项取模板值与下限的较大值，再乘对应倍率并向下取整。例如第 40 关的督军从 2600 提升到 4200 基础生命，$H=2691$，首领额外增加 2075 个千分点，实战生命为 20\,017。
 \subsection{出怪与清场条件}
 出怪窗口最多 180 秒。开场延迟、满员延后以及清理残敌会增加实际战斗时长。生成关最多同时容纳 96 个敌人，满员时延后出怪，出现空位再补。胜利需要城墙仍有生命、出怪完毕且清空敌人。
 
+\clearpage
 \subsection{怪物组成与首领出场时间}
-设 $b=\min(8,\lfloor p\rfloor)$。按第 9 节模板表中六类普通怪的顺序，权重依次为 $28-2b$、$22-b$、$16+b$、$12+b$、$12+b$、$10+b$。按最大余数法分配整数配额，同余数按规则 ID 升序排列。按关卡编号生成的随机序列负责洗牌，再将敌人尽量平均分入各波，多出的名额依次分给前几波。
+设 $b=\min(8,\lfloor p\rfloor)$。按第 9 节模板表中六类普通怪的顺序，基础权重为 $28-2b$、$22-b$、$16+b$、$12+b$、$12+b$、$10+b$。每 10 关按下表调整一种权重。增加的是权重点数，实际占比还要除以新权重总和。
 
-相邻波之间预留 75 步。首领关在末波普通怪与首领之间也预留 75 步，首领的计划出生步为 $24+T$，其中 $T$ 是出怪窗口的步数。重开保留组成、顺序和计划时间，战斗种子影响实际纵向出生点及战斗随机。每关最多 361 个计划条目。
+\begin{tabularx}{\linewidth}{@{}P{23mm}P{31mm}Yr@{}}
+\toprule
+关卡尾数 & 阵型 & 权重修正 & 通关加成\\\midrule
+1 至 3 & 突袭队 & 灰烬猎犬 $+10$ & 0\%\\
+4 至 6 & 空袭队 & 天穹掠袭者 $+9$ & 3\%\\
+7 至 9 & 重甲阵 & 重甲卫士 $+8$ & 6\%\\
+0 & 首领关 & 普通怪沿用基础权重，末波另加首领 & 9\%\\
+\bottomrule
+\end{tabularx}
+先按最大余数法分配整关普通怪整数配额，同余数按规则 ID 升序。用关卡编号派生的随机序列洗牌，再尽量平均分入各波，多出的名额依次分给前几波。
+
+相邻波之间预留 75 步。末波有 $L$ 名普通怪，按序号 $0$ 至 $L-1$ 均匀排布，最后一名在第 $24+T$ 步出场，$T$ 为出怪窗口步数。若有首领，它和序号 $\lfloor0.35L\rfloor$ 的普通怪同一步出现，首领先入队。第 40 关末波有 21 名普通怪，督军与第 8 名同在第 1307 步出场。
+
+重开保留组成、顺序和计划时间。战斗种子影响纵向出生点及战斗随机。每关最多 361 个计划条目。
 
 \subsection{代表性样例}
-\begin{tabularx}{\linewidth}{@{}YZZZP{33mm}@{}}
+表内窗口为出怪计划时长，保留一位小数。通关金币与经验已包含分段加成，未计击杀、赏金、荣誉和高级猎人。主页显示最高已解锁关卡的阵型与非零加成，选关卡片也显示奖励数值。
+
+\begin{tabularx}{\linewidth}{@{}rYrrrrr@{}}
 \toprule
-关卡 & 总怪数 & 波数 & 窗口（秒） & 首领\\\midrule
-31&71&4&43.0&无\\
-40&88&4&51.1&余烬督军\\
-50&101&5&58.2&霜痕巨人\\
-60&113&6&64.0&风暴女王\\
-100&143&7&80.2&余烬督军\\
-1000&283&12&153.3&余烬督军\\
-10000&361&12&180.0&余烬督军\\\bottomrule
+关卡 & 阵型或首领 & 怪数 & 波数 & 窗口（秒） & 金币 & 经验\\\midrule
+31 & 突袭队 &71&4&43.0&1705&383\\
+34 & 空袭队 &77&4&46.0&1786&403\\
+37 & 重甲阵 &82&4&48.6&1866&425\\
+40 & 余烬督军 &88&4&51.1&2273&598\\
+50 & 霜痕巨人 &101&5&58.2&2351&622\\
+60 & 风暴女王 &113&6&64.0&2414&643\\
+100 & 余烬督军 &143&7&80.2&2590&698\\
+1000 & 余烬督军 &283&12&153.3&3386&952\\
+10000 & 余烬督军 &361&12&180.0&4183&1205\\
+\bottomrule
 \end{tabularx}
-\textbf{成长样本。}按每关种子 $7000+N$，从 180 金币、0 水晶起步，使用实际收益逐关研究，每步瞄准离墙最近的敌人，按条件施放冰川尖刺。第 30 和 31 关耗时分别为 43 秒和 44 秒，通关总金币分别为 4825 和 3292（含击杀，不含荣誉）。此路线可连续通过前 100 关，实际玩家操作和其他配装的结果会不同。
-\source{src/core/rules/stage_catalog.gd, content/config/game_rules.json, tests/growth_acceptance.gd, docs/growth-validation.md}
+
+\textbf{第 31 关算例。}此时 $b=0$。灰烬猎犬的权重由 22 提高到 32，权重总和由 100 变为 110。71 个名额中，猎犬的理论配额为 $71\times32/110\approx20.65$，最大余数分配后为 21 个。
+\source{src/core/rules/stage_catalog.gd, content/config/game_rules.json, tests/endless_stages_acceptance.gd}
 
 \clearpage
 \nextsection{成长经济、荣誉与结算账本}
 \subsection{资源流}
-新档含 180 金币、0 经验、0 水晶，配备守望长弓和三系一阶技能。前 30 关的通关奖励按关卡配置读取。生成关的通关金币为 $1195+\lfloor220p\rfloor$，经验为 $380+\lfloor70p\rfloor$，首领关另加 300 金币、140 经验。
+新档有 180 金币，经验、水晶为 0，装备守望长弓和三系一阶技能。前 30 关通关奖励读配置。生成关的基础金币和经验为 $1695+\lfloor220p\rfloor$ 和 $380+\lfloor70p\rfloor$，首领关另加 300 金币、140 经验。再乘第 10 节的通关加成系数并向下取整，最后计算赏金与经验增幅。
 
-每级金币或经验赏金给每次击杀和通关增加 1 点对应收益。每次击杀再按 \code{big_spender} 等级加金币。设 $X$ 为含赏金的经验，$H$ 为战术大师等级，$S$ 为高级猎人等级，实得 $\lfloor X(1+0.05H)(1+0.05S)\rfloor$。败局保留击杀收益，仍可达成荣誉并领奖，无通关奖励和首通水晶。
+赏金每级为每杀与通关各加 1 点对应收益，每杀另加 \code{big_spender} 等级等量金币。设 $X$ 为含赏金的经验，$H$ 为战术大师等级，$S$ 为高级猎人等级，实得 $\lfloor X(1+0.05H)(1+0.05S)\rfloor$。败局保留击杀收益，可获荣誉，无通关奖励和首通水晶。
 
-第 $N$ 关首通发放 $3+\lfloor(N-1)/5\rfloor$ 颗水晶，逢 10 的倍数关再加 4 颗。已有胜利记录的关卡不再发放。前 30 关共 177 颗，魔法页各研究升至表中 $M$ 级需 169 颗。玩家从等级 $L$ 升到下一级需要 $100L$ 点经验，显示等级最高 99。
+第 $N$ 关首通发 $3+\lfloor(N-1)/5\rfloor$ 水晶，逢 10 的倍数另加 4 颗。前 30 关共 177 颗，魔法页各研究升至第 8 节的 $M$ 级需 169 颗。从 $L$ 级升至下一级需 $100L$ 经验，累计 485\,100 经验达到 99 级。之后每 9900 经验晋升精英一阶，余数计入进度条。阶位由累计经验推导，无战力加成。
 
 \subsection{八条荣誉链}
 \begin{tabularx}{\linewidth}{@{}P{35mm}Y P{35mm}@{}}
@@ -560,13 +648,13 @@ P(L)=\min\!\left(9\times10^{15},\,A+\left\lceil s(L-M+1)^{1.15}\right\rceil\righ
 \code{lightning_master} & 雷施法 200/1000/3000 & 雷伤+3\%\\
 \bottomrule
 \end{tabularx}
-“大法师”的中英文说明仍写 3/15/50，进度条与奖励判定均按上表的累计水晶 30/90/160。每条荣誉的三级分别奖励 150/300/600 金币和 50/100/200 经验，按 \code{id:level} 登记，不降级。先评荣誉，再发首通水晶，新达标要等下次评估。启动和切槽时 \code{reconcile} 补发未领层级，用 \code{crystal_topup_v1} 标记历史水晶补差。
+说明与进度条使用同一组门槛。三级分别奖励 150/300/600 金币和 50/100/200 经验，按 \code{id:level} 记账，不降级。启动和切槽时按 \code{crystal_topup_v1} 标记核对首通水晶，补差后再发已达成的未领荣誉。
 
 \subsection{幂等与顺序}
 \begin{enumerate}
-\item \code{apply_run_reward} 按 \code{run_id:reward_version} 查账。缺少身份报错，重复结算直接返回，首次结算在副本中入账金币和经验。
-\item \code{HonorService.apply_result} 更新击杀、胜负和施法统计，评估荣誉。胜利时检查 \code{best_results} 中该关的旧记录，再决定是否发放水晶。
-\item \code{GameApp.settle_run} 胜利时解锁下一关。剩余墙血占比四舍五入到整数百分比，仅在无记录或占比更高时更新最佳成绩。写盘成功才通知界面。
+\item 按 \code{run_id:reward_version} 查账。缺少身份报错，重复结算直接返回，首次结算在副本中入账金币和经验。
+\item 更新统计，胜利且该关旧记录无胜场时发首通水晶，再评荣誉。“大法师”可当局达成。
+\item 胜利时解锁下一关。最佳记录先比胜负，同胜负再比四舍五入后的墙血百分比。显示 0\% 的险胜也会覆盖败局，后续败局不能抹去胜利。写盘成功才通知界面。
 \end{enumerate}
 \source{src/application/honor_service.gd, src/core/rules/progression.gd, src/application/upgrade_service.gd, src/autoload/game_app.gd}
 
@@ -578,23 +666,37 @@ P(L)=\min\!\left(9\times10^{15},\,A+\left\lceil s(L-M+1)^{1.15}\right\rceil\righ
 \begin{tabularx}{\linewidth}{@{}P{41mm}Y@{}}
 \toprule
 数据 & 关键字段\\\midrule
-存档外层 & 新文件记录应用版本 \code{app_version = 1.8.3-windows}、存档格式 \code{schema_version = 6} 和配置版本 \code{config_version = 14}，另存 UTC 时间、数据和校验值。\\
+存档外层 & 新文件记录 \code{app_version = 1.9.0-windows}、\code{schema_version = 6} 和 \code{config_version = 15}，另存 UTC 时间、数据和校验值。\\
 玩家档案 & 玩家名、安装 ID、金币、经验、水晶、最高解锁关、已拥有和当前装备的弓、三系技能、研究、最佳成绩、统计、荣誉、两个永久账本和迁移标记。\\
 设置 & 音量、语言、窗口模式、分辨率、画质、瞄准辅助、自动射击、震动、界面缩放和当前槽位。\\
-文件 & \code{slot_1.json} 至 \code{slot_3.json}、\code{settings.json}。各自使用 \code{.bak} 备份和 \code{.tmp} 临时文件。槽 1 从默认档启动时可接收有效的旧 \code{profile.json}。\\
+文件 & \code{slot_1.json} 至 \code{slot_3.json}、\code{settings.json}。各自使用 \code{.bak} 备份和 \code{.tmp} 临时文件。槽 1 主档和备份均不存在时，检查旧 \code{profile.json} 及其备份。\\
 \bottomrule
 \end{tabularx}
 
-同格式旧档可直接读取。若启动时未触发迁移、补齐或对账写回，原档仍可保留 \code{1.8.2-windows}。版本字段标识最后一次写入该文件的应用，迁移由存档格式号决定。
+同格式旧档可以直接读取。若无需回写，文件仍可标有 \code{1.8.3-windows}。版本字段记录最后写入的应用，迁移由存档格式号决定。金币、水晶、经验及累计计数按 $0$ 至 $2^{53}-1$ 限幅，避免 JSON 数字往返丢失整数精度。
 
 \subsection{写入与读取状态机}
-\textbf{写入。}创建目录后写临时文件并刷新，回读验证，再将有效主档轮换为备份。损坏文件尽量保留诊断副本。将临时文件改名为主档并复验，替换或最终验证失败时尝试恢复备份。对 \code{payload} 排序序列化、重新解析并再次序列化后计算 SHA-256，避免数值类型转换造成误报。
+\textbf{写入。}以紧凑 JSON 写临时文件，检查写入与刷新结果，回读验证后将有效主档轮换为备份。临时文件改名为主档并复验，失败时尝试恢复备份。对 \code{payload} 排序序列化、重新解析并再次序列化后计算 SHA-256，读回时用解析后的数据校验。
 
-\textbf{读取。}优先使用有效主档，主档损坏或无法迁移时尝试备份，恢复后由上层重新保存。主档缺失且备份缺失或未通过校验时返回默认档案。主档存在但损坏且没有有效备份时，返回 \code{no_valid_save}。未完成的临时文件不会直接作为主档读取。
+\textbf{读取。}优先有效主档，主档缺失、损坏或无法迁移时尝试备份。主档与备份均不存在才走默认档案流程。若唯一备份损坏则报告错误，保留恢复机会。槽位摘要可直接读备份，不写主档。临时文件不作为主档读取。
 
-\textbf{切槽。}先尝试写入当前游玩时间，再读取目标槽，补齐数据、核对荣誉并保存目标档。保存当前槽位设置成功后才切换内存中的活动槽。设置写入失败时，当前槽保持不变，已写入的目标档可能仍然存在。
+\textbf{切槽。}旧槽计时写入失败即停止。目标槽读取后补齐数据、核对水晶与荣誉并保存。活动槽设置写入成功才切换内存状态并重置计时缓冲。设置写入失败时，旧槽保持活动，目标档案已写入。
 
-\textbf{余额调整。}设置页的管理员面板通过 \code{update_profile_field} 先保存金币，再保存水晶。两次独立提交，第二次失败时已保存的金币仍有效。直接调整余额不会同步增加累计获得量。
+\textbf{余额调整。}管理员面板通过 \code{update_balances} 一次提交金币和水晶。持久化失败则两项均保持原值。直接调整余额不增加累计获得量、消费额或荣誉进度。
+
+\begin{center}
+\begin{tikzpicture}[node distance=4mm,box/.append style={text width=39mm,minimum height=10mm,font=\small}]
+\node[box] (tmp) {写入并复读临时档};
+\node[box,right=of tmp] (bak) {有效主档转为备份};
+\node[box,right=of bak] (main) {临时档改为主档};
+\node[box,below=of main] (verify) {复验新主档};
+\node[box,below=of tmp] (retry) {尝试恢复备份};
+\draw[flow] (tmp)--(bak);
+\draw[flow] (bak)--(main);
+\draw[flow] (main)--(verify);
+\draw[flow] (verify)--node[above,font=\footnotesize]{最终校验失败}(retry);
+\end{tikzpicture}
+\end{center}
 \clearpage
 \subsection{存档格式迁移路径}
 \begin{tabularx}{\linewidth}{@{}P{20mm}Y@{}}
@@ -618,7 +720,7 @@ P(L)=\min\!\left(9\times10^{15},\,A+\left\lceil s(L-M+1)^{1.15}\right\rceil\righ
 \subsection{扩展约束}
 新增字段应提供默认值。改变语义时需将迁移标记和补偿资源一起保存。已有第 30 关胜利记录的旧档可恢复第 31 关入口，不额外发放奖励。最佳记录与永久账本随游玩增长，归档时应保留查重所需的身份。发行版要求程序所在目录可写。
 
-\note{\textbf{升级到 v1.8.3}\quad 先关闭游戏，备份旧版的整个 \code{savedata/}。将新版解压到可写的新目录，首次启动前把备份复制到新 EXE 旁。保留三个存档槽和共享设置，不要带入旧版的独立 PCK。}
+\note{\textbf{升级到 v1.9.0}\quad 关闭游戏，备份旧版整个 \code{savedata/}。将新版解压至可写的新目录，首次启动前把备份复制到新 EXE 旁。保留三个存档槽、备份和共享设置，不要带入旧版独立 PCK。}
 \source{src/application/save_service.gd, src/autoload/game_app.gd, src/core/rules/research_catalog.gd, tests/weapon_forge_acceptance.gd}
 
 
@@ -626,14 +728,14 @@ P(L)=\min\!\left(9\times10^{15},\,A+\left\lceil s(L-M+1)^{1.15}\right\rceil\righ
 \nextsection{素材、城墙遮挡、角色动画与界面提示}
 
 \subsection{素材边界与注册}
-\code{GameArt} 将逻辑键映射到 \path{Gamematerials/}，通过 Godot 的 \code{load} 读取导入资源。纹理按键缓存，图集区域按纹理键和归一化的 \code{Rect2} 缓存。调用 \code{draw_mesh} 前需把区域换算成原图的 UV 坐标，否则会画出整张图集。四边形网格按 UV 复用。参考图和旧角色立绘保留在工程内，Windows 导出预设将其排除。
+\code{GameArt} 将逻辑键映射到 \path{Gamematerials/}，通过 Godot 加载导入资源。按键缓存纹理，按纹理键与归一化矩形缓存图集区域。四边形网格按 UV 复用。参考图和旧立绘保留在工程内，发行包排除。
 
 \begin{tabularx}{\linewidth}{@{}P{38mm}Y@{}}
 \toprule
 资源组 & 当前映射与用途\\\midrule
 menu / battle / lava & 菜单背景与两张横屏地面图等比裁切铺满画面。有熔岩护城河时选用 lava。\\
 wall / masonry & 从 citadel-v3 取完整塔楼，masonry-slate-v1 提供灰青石材。\\
-turret / ballista & 两个键都指向原弩塔。固定底座和旋转上部各有独立网格。\\
+turret / ballista & 两个键都指向原弩塔。底座、上部和两支弓臂使用独立网格。\\
 \code{bolt_types} & Weapons/bolts-v1 提供四种箭矢，按武器选取图带。\\
 UI 与图标 & chrome-v2 九宫格、symbols-v2 的 16 个符号、spell-icons-v1 的三系各三阶图标。\\
 元素与城防 & 火、冰、雷三张特效图集及 fortress-atlas-v1 城防图集。\\
@@ -642,42 +744,42 @@ UI 与图标 & chrome-v2 九宫格、symbols-v2 的 16 个符号、spell-icons-v
 \bottomrule
 \end{tabularx}
 
-角色图集的导入长边上限为 2048，保留原尺寸，关闭 mipmap。各帧区域和脚底锚点见 \path{Gamematerials/Creatures/animation-layouts.json}。维护工具按 Alpha 间隔和基线测量位置，保留原图像素。运行时每套图集最多缓存 24 个帧区域，边界内缩半个纹素，避免采到相邻帧。
+九张角色图集保留原 PNG 和帧尺寸。Windows 版导入时使用高质量 BPTC 压缩，关闭 mipmap，单张纹理数据由 6 MiB 减至 1.5 MiB。各帧区域与脚底锚点见 \path{Gamematerials/Creatures/animation-layouts.json}。每套最多缓存 24 个帧区域，边界内缩半个纹素。测试读取像素前先解压整张图集。
 
 \subsection{竖直贯通城墙与遮挡}
 城墙从 $y=-96$ 延伸到 $1176$，内侧、墙顶和外沿的横坐标固定为 142、206 和 264。上下墙段共用连续网格，两座塔的定位点为 $(199,235)$ 和 $(199,833)$。塔楼覆盖在墙线上，斜向连接墙不参与绘制。普通地面和熔岩地面共用不透明的内院与墙基。
 
-弩机底座固定在平台上，上部围绕 $(245,555)$ 瞄准，沿射击轴最多后坐 6 个画布单位。墙面受击特效落在 $x=264$，攻击距离和碰撞仍由模型计算。首领接近城墙时，身体显示中心向右偏移至多 42 个单位，给伸出的爪、拳和武器留出空间。
+底座固定在平台上，上部绕 $(245,555)$ 瞄准，沿射击轴最多后坐 7 个画布单位。双臂围绕各自连接点摆动，弓弦与装填随齐射间隔复位。最近射出的在场箭尖离发射点超过 200 个单位，或场上无箭时，后半段装填才显示待发箭。墙面受击特效落在 $x=264$。首领近墙时显示中心向右偏移至多 42 个单位。
 
-\code{BoltVisuals} 使用 $1536\times1024$ 原图中四条不等高的区域和各自实测的箭尖坐标。导入上限为 768，开启 mipmap，按宽度 96 等比绘制。箭尖对齐投射物位置，朝向取自速度向量。守望、震击、飓风、幻影依次为金、红、绿、青，暴击和毒伤不改变飞行箭颜色。命中闪光优先取 \code{hit} 事件中的扫掠接触点，持续 0.22 秒。
+\code{BoltVisuals} 按四条图带和箭尖坐标裁切 $1536\times1024$ 原图，导入上限 768，启用 mipmap。飞行箭宽度 96，箭尖对齐投射物，方向取自速度。同制式且至少 4 支时按快照生成一批三角形，混合制式或不足 4 支时逐支绘制。命中闪光使用扫掠接触点，持续 0.22 秒。
 \source{src/presentation/art/game_art.gd, castle_view.gd, courtyard_view.gd, fortress_visuals.gd, bolt_visuals.gd}
 
 \clearpage
 \subsection{逐帧角色动作与状态优先级}
-\code{CreatureAnimation} 选帧并按原比例和脚底锚点定位。\code{CreatureVisuals} 按实体编号保存时钟、位置、动作计时和状态标签，快照同步时只复制表现所需字段。\code{CreatureEffects} 复用阴影网格，绘制蓄力、碎屑和首领特效。多个实体共享图集，无需为每个敌人创建 Sprite 节点。
+\code{CreatureAnimation} 按原比例和脚底锚点定位。\code{CreatureVisuals} 按实体缓存时钟、插值位置、动作和标签，同一姿态复用帧矩形并直接绘制图集区域。\code{CreatureEffects} 复用阴影网格，绘制蓄力、碎屑和首领特效。
 
 六种普通外观为蜗牛、拳石、触手、刺球、法师和蝙蝠。余烬萨满采用暖色法师，快速怪的实体编号为偶数时采用刺球，奇数时采用触手。普通图集四行依次是移动、攻击、受击和倒地。三位首领的第三行用于专属技能。
 
 \begin{enumerate}
-\item 姿态选择优先级从高到低为死亡、专属技能释放和蓄力、普攻和预备动作、小怪受击、行走或待机。移动以每秒 7 至 14 帧循环，实体起始相位错开。位置在 30 Hz 快照之间插值。减速降低步频，冻结和眩晕暂停步态及动作计时。
+\item 姿态优先级为死亡、专属技能释放与蓄力、普攻与预备动作、小怪受击、行走或待机。移动每秒 7 至 14 帧，位置在 30 Hz 快照之间插值。步频随减速和战吼加速调整，冻结或眩晕暂停步态和动作计时。
 \item 普攻冷却剩余不超过间隔的一半且不超过 10 步时，已到攻击位置的敌人进入前三帧预备动作。\code{wall_damage} 触发接触和收招。护甲完全吸收伤害时仍播放动作，省略扣血提示和震屏。
-\item 小怪的受击动作持续 0.24 秒，命中闪亮持续 0.09 秒。连击可刷新闪亮，受击动作播放完才可再次触发。首领保留当前姿态并闪亮。
+\item 小怪受击姿态持续 0.24 秒，命中闪亮 0.09 秒。连击可刷新闪亮，受击动作播放完才可再次触发。首领保留原姿态并闪亮。毒伤和灼烧跳伤不触发受击姿态。
 \item 小怪在 0.64 秒内倒地，1.10 秒后回收。首领对应 1.10 和 1.85 秒。倒地后逐渐淡出，最多保留 48 具尸体，重复死亡事件不会再生成尸体。
 \end{enumerate}
 
 \subsection{三位首领的动作编排}
-专属技能进入最后 1 秒时，顶部血条将剩余时间向上取整到 0.1 秒，分别提示城墙受击或城防冻结。脚下 32 段进度弧跟随模型蓄力计数。冻结时进度停住，雷击眩晕会重置计数，受控期间隐藏文字倒计时。解除控制后按实际剩余时间恢复提示。
+转阶段时触发 0.62 秒扩散效果。技能剩余 30 步时进入预警，脚下 32 段进度弧跟随蓄力计数。顶部血条显示阶段，受控期间隐藏攻击倒计时。
 
 \begin{tabularx}{\linewidth}{@{}P{23mm}Y Y@{}}
 \toprule
 角色 & 普攻与专属释放 & 收势、死亡与特效时长\\\midrule
 余烬督军 & 提爪横扫。蓄火后从口部向城墙喷火，触发墙伤。 & 喷流随闭口消退，倒地时翅膀落下、余烬散开。喷火特效 0.82 秒。\\
 霜痕巨人 & 蓄拳重击。双臂砸地，冰棱扩散至两座塔，冻结城防。 & 双拳落地后起身，倒地时冰晶与碎石散落。冰霜特效 1.30 秒。\\
-风暴女王 & 提棒横挥。触手引雷至棒头，紫电分叉打向城墙。 & 收回武器，残电消散，触手和躯干随武器倒下。雷电特效 0.90 秒。\\
+风暴女王 & 提棒横挥。触手引雷至棒头，紫电打向城墙，第二阶段可再次举棒。 & 收回武器，残电消散，触手和躯干倒下。通常雷电特效为 0.90 秒。\\
 \bottomrule
 \end{tabularx}
 
-\code{boss_special} 触发 0.85 秒的释放与收招姿态，清除当前普攻动作。表中特效时长仅决定画面保留时间。督军和女王的墙伤在技能触发时结算。巨人的冰霜新星将护城河与魔法塔的剩余冷却提高到至少 90 步，即 3 秒，不直接扣除墙血。
+\code{boss_special} 清除普攻动作。通常释放与收招共 0.85 秒。女王即将连击时，主击姿态缩至 0.34 秒，主击电光持续 0.35 秒，留出再次蓄力的时间。巨人的瞬发特效结束后，冰封覆盖仍按设施实际剩余步数显示。
 
 \subsection{结算与动画的先后关系}
 战斗结束时立即结算并尝试存档。胜利且场上仍有倒地角色时，结果面板延迟 0.65 秒出现。若其中有首领，还要等到其死亡后 1.25 秒，取两者中较晚的时刻。败局或没有倒地角色时直接显示。等待期间只推进表现，存档失败仍可重试，下一关入口受结算结果约束。
@@ -695,20 +797,20 @@ UI 与图标 & chrome-v2 九宫格、symbols-v2 的 16 个符号、spell-icons-v
 \bottomrule
 \end{tabularx}
 
-超过上限时先移除最早的显示项。首条飘字出现后 0.24 秒内，只有同一目标且伤害来源相同的数字才会合并。合并时累加伤害、保留暴击和强力射击标记，原有 1.25 秒寿命不重置。关闭震屏时各档震屏系数均为零。
+超过上限时先移除最早项。首条飘字出现后 0.24 秒内，同目标、同来源数字合并，保留暴击和强力射击标记，1.25 秒寿命不重置。文字合并后重新排版，其余帧复用 TextLine。小怪血条用填充矩形合批绘制。
 
-菜单、研究、下拉选择、HUD 和法术指针共用 \code{SpellIcons}。小怪血条跟随身体，首领使用顶部命名血条。顶部敌军数字是击杀数与总数之比，进度条按已出场数填充。底部单独显示当前在场敌人数量和战斗计时。
+法术图标共用 \code{SpellIcons}。顶部数字显示击杀数与总数，进度条按已出场数填充。底部显示在场敌人数和计时。换波、敌军出齐和墙血首次降至 25\% 及以下时分别提示。
 \subsection{技能状态与首领预警}
 \begin{tabularx}{\linewidth}{@{}P{29mm}Y@{}}
 \toprule
 位置 & 触发条件与可见反馈\\\midrule
 技能按钮 & 左上角标阶位，右上角标快捷键，底部显示法力消耗。冷却时出现遮罩和进度环，剩余步数除以 30 后向上取整显示秒数。法力不足时图标变暗并显示红色提示。\\
 施法指针 & 冷却或法力不足时显示红色边框与禁止标记。I、II 阶还检查坐标是否在第 7 节的施法区域内。III 阶通过资源校验后无需坐标判定。\\
-首领血条 & 特殊攻击剩余 1 至 30 步且首领未冻结或眩晕时，在名称后显示预警，剩余秒数向上取至十分位。霜痕巨人预告设施冻结，另两位预告城墙受击。\\
+首领血条 & 显示 I 或 II 阶段。已解锁设施冰封时优先显示蓝色冰封时间。其余情况在未受控时优先提示余雷，再提示最后 30 步的战吼加速、冻结或墙伤。秒数向上取至十分位。\\
 \bottomrule
 \end{tabularx}
 
-例如霜痕巨人的特殊攻击计数到 132 步时，还需 18 步触发。血条提示剩余 0.6 秒。若此时被冻结，倒计时暂停且预警隐藏。解除冻结后按剩余步数继续。雷系命中将计数清零，首领需要重新积累整个周期。
+例如霜痕巨人的特殊攻击计数到 132 步时，血条预警还剩 0.6 秒。雷系命中后需重新蓄力。若第二阶段新星成功触发，已启用设施的冰封提示从 4.0 秒开始倒数。
 \source{src/presentation/art/creature_animation.gd, creature_visuals.gd, creature_effects.gd, spell_visuals.gd}
 \source{src/presentation/gameplay/gameplay.gd, gameplay_hud.gd, magic_cursor.gd, skill_button.gd}
 
@@ -753,7 +855,7 @@ UI 与图标 & chrome-v2 九宫格、symbols-v2 的 16 个符号、spell-icons-v
 \bottomrule
 \end{tabularx}
 
-\textbf{刷新与换行。}上行使用 \code{hud.tactical}，计时显示已过的整秒数。HUD 先检查操作提示键，再根据技能与首领状态更新按钮和血条，最后比较常规标签的显示值。提示键单独缓存，即使时钟和敌人数未变，选技仍能立即切换提示。换语言时清空提示键、标签值与技能说明缓存。
+\textbf{刷新与换行。}上行 \code{hud.tactical} 显示已过的整秒数。操作提示独立缓存，选技无需等待秒数变化。血条、法力、关卡进度和装备分别比较显示值。首领标题按名称、阶段、警告类型和剩余十分秒更新。换语言时清除标签、提示和技能说明缓存。
 
 底部左右分别预留 790 和 450 个逻辑单位。缩放至 125\% 时，中间可用宽度为
 \[
@@ -763,18 +865,54 @@ UI 与图标 & chrome-v2 九宫格、symbols-v2 的 16 个符号、spell-icons-v
 \source{src/presentation/menus/main_menu.gd, src/presentation/gameplay/gameplay_hud.gd, tests/resolution_layout.gd}
 
 \clearpage
+\subsection{主菜单预载与战斗资源的生命周期}
+\textbf{谁持有贴图。}纹理注册表保存导入后的图像，角色帧缓存与区域缓存还会通过 \code{AtlasTexture} 引用原图。仅从纹理字典中删掉键，旧帧仍可能持有整张图集。释放不用的角色图集时，\code{retain_sheets} 先移除该套动作帧，再让 \code{release_texture} 清理区域、关联的四边形索引和纹理引用。
+
+\begin{center}
+\begin{tikzpicture}[node distance=6mm,box/.append style={text width=38mm,font=\small}]
+\node[box] (menu) {主页显示\\读取关卡与护城河};
+\node[box,right=of menu] (select) {按需保留\\地面与角色图集};
+\node[box,right=of select] (ready) {分帧预载\\场景和共用贴图};
+\node[box,below=of ready] (join) {点击继续游戏\\接管进行中的请求};
+\node[box,left=of join] (confirm) {战场初始化\\释放菜单背景};
+\node[box,left=of confirm] (active) {核对实际关卡\\准备行走帧并开战};
+\draw[flow] (menu)--(select);
+\draw[flow] (select)--(ready);
+\draw[flow] (ready)--(join);
+\draw[flow] (join)--(confirm);
+\draw[flow] (confirm)--(active);
+\draw[flow] (active.west)--++(-5mm,0)|-(menu.west);
+\end{tikzpicture}
+\end{center}
+
+\begin{tabularx}{\linewidth}{@{}P{27mm}Y@{}}
+\toprule
+切换情形 & 保留与释放的范围\\\midrule
+主菜单返回主页 & 根据最高已解锁关卡确定候选敌人，先释放不适用的上一张地面和多余角色图集。快速怪可能使用触手或刺球，两种外观同时保留。\\
+进入首领攻略 & 教学页使用三位首领的行走首帧作插图。离开该页后，回收预载关卡不需要的首领图集，避免浏览攻略后长期驻留。\\
+预载未完即开战 & 战斗场景与纹理均可接管已提交的请求。进入其他关卡时，实际出怪列表决定保留哪些角色图集，并补齐行走动作所需的帧。\\
+进入战斗与重试 & 在主视口释放菜单大图，按护城河状态只保留普通或熔岩地面。重试共享图集。子视口预览可以与菜单共存，不能清掉主菜单背景。\\
+\bottomrule
+\end{tabularx}
+
+\textbf{刷新频率。}主菜单背景、遮罩与飘动粒子分开绘制。中、高画质只需逐帧刷新粒子，低画质停用该动画。战斗内角色、箭矢和标签按不同的变化频率更新。角色位置可以逐帧插值，帧矩形仅在动作或帧号变化时更新。箭群在收到新快照时重建顶点，伤害飘字和 HUD 文本按显示值变化更新。
+
+\textbf{回收验证。}记录每次进入战斗及返回菜单后的资源键、角色图集名、节点数与私有内存。应比较相同关卡和地形的多次结果。资源引用释放后，操作系统可能继续保留已分配的内存页，工作集不会随某个字典项的移除等量下降。
+\source{src/presentation/menus/main_menu.gd, menu_backdrop.gd, src/presentation/art/game_art.gd, creature_animation.gd, src/presentation/gameplay/gameplay.gd}
+\clearpage
 \nextsection{配置、本地化、随机与调试}
 \subsection{配置加载与校验}
 \code{ContentService} 优先加载 \code{game_rules.json} 和 \code{localization.json}。两套文件各有独立的回退路径。调试版默认直接返回主文件的读取或校验错误。发行版和显式启用回退的测试可改用相应的 \code{_fallback.json}，并对实际使用的规则和文本联合校验。成功回退的结果带有 \code{used_fallback} 和 \code{fallback_reason}。
 
-两份规则的 \code{config_version} 均为 14。攻击研究测试比对除 \code{source}、\code{ruleset_version} 外的各项数据。规则校验涵盖唯一编号、数值范围、引用与依赖环、三系阶位、攻击树、多重箭、无尽生成预算、研究价格、文本键和开局资源。另有两项约束直接保护升级收益和燃烧结算。
+两份规则的 \code{config_version} 均为 15，只有 \code{source} 和 \code{ruleset_version} 不同。校验涵盖唯一编号、依赖、攻击树、三系阶位、无尽生成预算、研究费用和开局资源。
 
 \begin{itemize}
 \item 敏捷倒数第二级的发射间隔必须大于武器最小间隔，确保最后一级仍可提升射速。
 \item 护城河的燃烧伤害、间隔和持续步数须为正整数，持续时间至少覆盖一次跳伤间隔。
+\item 四把弓各自的特性值为 1 至 100 的整数。三类阵型与主力敌人须一一匹配，权重增量为 1 至 25，通关奖励步长为 1 至 10 个百分点。
 \end{itemize}
 
-简中和英文各有 353 个文本键。语言不存在时使用简中，缺键时显示键名。校验器要求两种语言均提供第 \ref{sec:hints} 节的 4 个菜单键和 3 个 HUD 键。主文本与回退文本中这 7 项逐一相同。两份文件的差异仅见于 \code{common.seconds_short}，主文本带“秒”或“s”，回退文本只保留一位小数。
+简中和英文各 398 个文本键，主文本与回退文本内容一致。未知语言回退简中，缺键显示键名。校验器检查战术提示、四弓建议、阵型、精英阶位和教学等文本，并要求秒数模板附单位。荣誉说明中的 \code{{milestones}} 与 \code{{bonus}} 各出现一次。内容加载成功后按门槛和奖励单位生成双语描述并缓存。
 
 研究预览、装备摘要、战斗与指针复用 \code{AttackCatalog}、\code{SkillCatalog} 和 \code{ResearchCatalog} 的计算结果。
 
@@ -797,7 +935,7 @@ UI 与图标 & chrome-v2 九宫格、symbols-v2 的 16 个符号、spell-icons-v
 
 缩放范围为 85\% 至 125\%。HUD 随界面缩放，战场用缩放倒数补偿，保留 $1920\times1080$ 逻辑区域。瞄准辅助仅向距离准星小于 130 个单位的最近敌人画提示线，射向仍由玩家控制。
 
-悬停技能按钮可保持射击，选技或拖放时停射。失焦时，当前运行中的战斗取消选技并暂停。节点移出场景树后，迟到的离窗或失焦事件不会再触发停射或暂停。暂停或出现结果面板时，战场动画与熔岩环境声停止，启用低处理器使用模式，继续或离开时恢复原设置。
+悬停技能按钮可保持射击，选技或拖放时停射。运行中失焦会取消选技并暂停。暂停或显示结果时停止战场动画和熔岩声，启用低处理器使用模式，将休眠间隔调至至少 16\,667 微秒，继续或离开时恢复原设置。
 
 \subsection{录音战斗音效与分层配乐}
 \code{SoundBank} 载入 8 类、每类 3 段录音变体，共 24 段 44.1 kHz、单声道、16 位 PCM，WAV 源文件合计约 1.245 MB。弩弦录音裁去击靶时段，火系取挥动与喷燃，冰系取摩擦、裂响与落冰，雷系取先导、爆裂与滚雷。原始录音来源、许可和校验值见 \path{tools/audio_sources/sources.json}，包内署名见 \path{Gamematerials/Audio/credits.json}。
@@ -822,128 +960,175 @@ UI 与图标 & chrome-v2 九宫格、symbols-v2 的 16 个符号、spell-icons-v
 \source{src/autoload/game_app.gd, src/infrastructure/diagnostic_service.gd}
 
 \clearpage
-\nextsection{性能、测试体系与当前结果}
+\nextsection{性能、回归测试与复现条件}
 \label{sec:verification}
 
-\subsection{标签源码复核}
-本次在独立目录导入 \code{v1.8.3} 标签源码，隔离用户数据，使用 Godot 4.7.2 无窗口模式复核。内容校验返回配置版本 14，规则标识与第 1 节一致。下表按 Windows 构建顺序列出 19 组测试。数字为脚本报告的通过项数，关卡数与仅报告失败数的脚本单独标注。全部正常退出。
+\subsection{Windows 构建前的自动验收}
+\code{tools/build_windows.ps1} 先校验内容，再按顺序用 Godot 4.7.2 无窗口模式运行下列脚本。表内数字为 v1.9.0 通过的断言数。关卡数与仅记录失败数的脚本单独标注。复核记录见 \href{https://github.com/bei-li16/DefenderGame/blob/v1.9.0/docs/v1.9.0-validation.md}{本版验证报告}。
 
-\begin{tabularx}{\linewidth}{@{}P{67mm}Y r@{}}
+{\renewcommand{\arraystretch}{1.17}
+\begin{tabularx}{\linewidth}{@{}P{72mm}Y r@{}}
 \toprule
 脚本（位于 \code{tests/}）& 复核内容 & 结果\\\midrule
-\code{run_all.gd} & 基础规则与集成 & 165\\
+\code{run_all.gd} & 基础规则与集成 & 178\\
+\code{application_transaction_acceptance.gd} & 存档事务与重试 & 16\\
 \code{combat_integrity_acceptance.gd} & 战斗完整性 & 0 项失败\\
-\code{player_journey_acceptance.gd} & 从开局到结算的玩家流程 & 21\\
-\code{inputmap_acceptance.gd} & 输入映射、失焦与暂停提示 & 28\\
-\code{endless_stages_acceptance.gd} & 生成关、编号与目录 & 166\\
-\code{endless_research_acceptance.gd} & 持续研究、上限与费用 & 286\\
+\code{player_journey_acceptance.gd} & 开局到结算 & 21\\
+\code{inputmap_acceptance.gd} & 输入、失焦与暂停 & 28\\
+\code{endless_stages_acceptance.gd} & 生成关与精英阶位 & 271\\
+\code{endless_research_acceptance.gd} & 持续研究、上限与费用 & 291\\
 \code{attack_research_acceptance.gd} & 共享箭属性与攻击研究 & 216\\
-\code{bolt_presentation_acceptance.gd} & 箭型、颜色和端点 & 143\\
+\code{bolt_presentation_acceptance.gd} & 箭型、颜色与端点 & 198\\
 \code{weapon_forge_acceptance.gd} & 解锁、锻造与旧档 & 25\\
-\code{skill_interaction_acceptance.gd} & 选技、拖放、取消与提示切换 & 384\\
+\code{skill_interaction_acceptance.gd} & 选技、拖放与提示切换 & 384\\
 \code{presentation_polish_acceptance.gd} & 视听反馈 & 41\\
 \code{elemental_vfx_acceptance.gd} & 元素特效 & 87\\
-\code{combat_audio_acceptance.gd} & 战斗音效路由与混音 & 110\\
+\code{combat_audio_acceptance.gd} & 战斗音效与混音 & 110\\
 \code{fortress_art_acceptance.gd} & 城防与遮挡 & 99\\
-\code{creature_animation_acceptance.gd} & 小怪与首领动作 & 567\\
-\code{production_ui_acceptance.gd} & 正式界面与交互 & 908\\
-\code{resolution_layout.gd} & 双语布局、窗口与缩放 & 0 项失败\\
+\code{creature_animation_acceptance.gd} & 小怪与首领动作 & 602\\
+\code{production_ui_acceptance.gd} & 正式界面与交互 & 896\\
+\code{resolution_layout.gd} & 双语、窗口与缩放 & 0 项失败\\
 \code{stage_autoplay.gd} & 30 个编排关和 9 个生成关 & 39 关\\
-\code{save_slot_acceptance.gd} & 存档槽隔离和恢复 & 18\\
+\code{save_slot_acceptance.gd} & 存档槽隔离和恢复 & 28\\
+\code{menu_selection_acceptance.gd} & 换装、比较与前置定位 & 80\\
+\code{tutorial_acceptance.gd} & 教学标签与操作指引 & 41\\
 \bottomrule
-\end{tabularx}
+\end{tabularx}}
 
-\textbf{布局覆盖。}设置页提供 $1280\times720$、$1366\times768$、$1920\times1080$、$2560\times1440$ 四档。测试另加入 $1280\times960$ 和 $1680\times720$ 两种窗口。简中、英文各测 6 种尺寸，缩放从 85\% 到 125\%，每档相差 5 个百分点，共 $2\times6\times9=108$ 种组合。
+\textbf{布局覆盖。}四档分辨率为 $1280\times720$、$1366\times768$、$1920\times1080$、$2560\times1440$。另加入 $1280\times960$ 与 $1680\times720$ 窗口。中英文分别测 6 种尺寸，缩放从 85\% 到 125\%，每次增加 5 个百分点，共 $2\times6\times9=108$ 组。
 
-每种组合都检查主页装备错误显隐、提示区与按钮的间距、战斗选技与取消、计时位置及两行文字边界。另测相同快照下切换语言、离开主页再返回。无窗口模式会跳过部分依赖实际设备的断言，发行时图形模式的施法交互测试通过 411 项。
+\textbf{窗口验证。}图形模式另测弩箭和角色动作，分别通过 245、643 项检查。以 41 张实机截图对照角色图集压缩前后的画面。RGB 单通道绝对差的逐图均值再取平均为 0.053，通道取值范围为 0 至 255。压缩会产生局部色差。
 \clearpage
-\subsection{补充回归与成长样本}
-技能链、应用事务、武器切换分别通过 309、4、30 项检查。\code{growth_acceptance.gd} 加 \code{--full}，按第 10 节路线从第 1 关连续推进至第 100 关，失败数为零。时间为模拟时间，金币取输出字段 \code{coins}。
+\subsection{成长路线与验收边界}
+\code{tests/growth_acceptance.gd} 加 \code{--full} 后从新档开始，关卡 $N$ 的种子为 $7000+N$。每步瞄准最靠近城墙的敌人，魔力和冷却允许时施放冰川尖刺。研究按当前余额和前置条件购买，累计荣誉与首通水晶计入后续预算。
 
-\begin{tabularx}{\linewidth}{@{}rYrrrr@{}}
+\begin{tabularx}{\linewidth}{@{}P{29mm}Y@{}}
 \toprule
-关卡 & 当前长弓 & 耗时（秒） & 城墙损失 & 剩余生命 & 本关金币\\\midrule
-10 & 震击 & 33.00 & 17 & 668 & 1277\\
-30 & 幻影 & 43.00 & 0 & 907 & 4825\\
-31 & 幻影 & 44.00 & 0 & 948 & 3292\\
-50 & 飓风 & 60.20 & 0 & 1150 & 5823\\
-100 & 飓风 & 82.00 & 0 & 1150 & 7850\\
+采样位置 & 实际检查内容\\\midrule
+第 1 至 10 关 & 从 180 金币、0 水晶起步，检查开局资源和震击长弓解锁。\\
+第 20 关 & 同档案分支比较四弓和九种技能，另以轮换开火及停火的方式评估防御研究。\\
+第 30 与 31 关 & 检查编排关与生成关衔接，核对首领、怪群组成和通关收入。\\
+第 100 关 & 对比四弓及持续研究。主路线要求逐关胜利，首领击杀与关卡编号匹配。\\
 \bottomrule
 \end{tabularx}
 
-\subsection{发行时的 Windows 实机验收}
-v1.8.3 发布前检查 12 项全部通过。非管理员首次启动成功创建槽 1 和设置文件。用 v1.8.2 程序生成独立测试存档后，连续两次启动从 ZIP 解压的新版 EXE，均进入主菜单。档案的安装 ID 与数据摘要保持不变。
+改传 \code{--balance} 可增加三组对照。其一沿用第 31 关开战前的装备，以幻影长弓连续打到第 100 关，停购且不施法。其二按第 100 关预算，将三把特殊弓各锻造到 10 级、九种法术各研究到 12 级，用三个种子测试四弓停用法术和守望长弓搭配九种法术，共 39 局。其三用五个种子，守望长弓射击和停射各 1.5 秒，比较三系三阶与不用法术的 20 局。记录墙损、首领可行动时长和施法次数。
 
-发布时另用图形版引擎运行第 7 关源码探针，测得 60.00 FPS，帧时 P95 为 18.32 ms，进程工作集峰值 230.65 MiB，引擎静态内存峰值 75.90 MiB。五次启动平均 2.431 秒，最慢 2.678 秒，均低于 4 秒。计时从创建进程至 \code{--quit-after 2} 退出，包含退出耗时。
+\subsection{实际开战与首帧诊断}
+在主菜单显示后分帧准备关卡资源。点击继续游戏时复用已发起的请求，进场后按实际关卡核对地面和敌人图集。测试脚本 \code{battle_entry_acceptance.gd} 隔离档案，触发实际按钮和场景切换，检查纹理、动画帧与开火状态。
 
-\subsection{两个版本的 Release 测量方法}
-分别从 v1.8.2（\code{41f9c1c}）和 v1.8.3（\code{7a306cd}）的独立副本导出带测量入口的 Release。两版使用相同脚本、GTX 1060、$1920\times1080$、高画质和垂直同步，种子 8301。每版测 3 轮，每个场景预热 1 秒、采样 2.5 秒。采样循环每次等待 85 ms，按首末样本间的进程 CPU 时间增量除以实际经过时间和 6 个逻辑处理器，换算成百分比。
+\begin{tabularx}{\linewidth}{@{}Yrr@{}}
+\toprule
+窗口脚本路径 & 点击至首帧（ms） & 之后 3.5 秒最长帧（ms）\\\midrule
+第 1 关，菜单预载完成 & 155.62 & 16.87\\
+第 1 关，预载进行中 & 879.34 & 16.87\\
+返回菜单后切换第 10 关熔岩地面 & 26.77 & 16.87\\
+第二次启动后切换第 10 关 & 26.87 & 29.11\\
+\bottomrule
+\end{tabularx}
 
-为固定负载，探针以第 1 关为入口，替换出怪队列并把敌人生命设为 100 万。普通场景用初始弓，其余战斗场景使用幻影长弓、6 级敏捷、9 级多重箭、20 级魔力研究、2 级双设施和三系三阶技能。瞄准点沿纵轴作正弦运动，持续开火。首领场景将余烬督军的技能周期缩至 60 步。
-\source{tests/runtime_probe.gd, tools/run_windows_runtime_acceptance.ps1, tests/release_scenarios.gd}
+以上为 \code{fecc2ca} 的两次窗口脚本运行。首行不含在菜单等待预载的 1.04 秒。快速点击可能仍需等待资源。首帧后的间隔单独统计，避免混入场景构建时间。
 
-\note{密集场景直接安排 100 个目标，用来比较渲染与模拟开销。正式生成关仍按第 10 节的规则限制同时在场人数。两者用途不同，不能用探针的敌人数或技能周期推断实际关卡的难度。}
+\subsection{Release 进场与稳定负载的区分}
+场景创建、预热和稳定采样分段记录。混合怪群替换原有第 1 关队列时，同步预备新队列所需的动画图集。首次加载开销计入 \code{entryMs}，首帧绘制完毕后再预热一秒。用 \code{warmupMax} 检查首次射击和命中附近的峰值，稳定区间另记 P95、P99 与最长帧。
+\source{tests/battle_entry_acceptance.gd, tests/release_scenarios.gd, tools/measure_release.ps1}
 \clearpage
-\subsection{分场景负载与长时间运行}
+\subsection{绘制合批与预载的分场景复测}
+比较 v1.9.0 同一开发周期中合批与预载前后的两个提交，A 为 \code{3479b06}，B 为 \code{fecc2ca}。使用同版测量脚本、GTX 1060、$1920\times1080$、高画质、垂直同步与种子 8301。每版独立启动两次，每次三轮，场景预热后采样 2.5 秒，表内取六轮中位数，共 84 条记录。
+
 \begin{tabularx}{\linewidth}{@{}YZZZZZZ@{}}
 \toprule
- & \multicolumn{2}{c}{CPU 均值（\%）} & \multicolumn{2}{c}{平均 FPS} & \multicolumn{2}{c}{帧时 P95（ms）}\\
+ & \multicolumn{2}{c}{CPU（\%）} & \multicolumn{2}{c}{每帧绘制调用} & \multicolumn{2}{c}{帧间隔 P95（ms）}\\
 \cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(l){6-7}
-场景 & 1.8.2 & 1.8.3 & 1.8.2 & 1.8.3 & 1.8.2 & 1.8.3\\\midrule
-菜单 & 2.17 & 2.32 & 60.02 & 60.03 & 16.87 & 16.83\\
-常规战斗 & 2.82 & 3.26 & 60.03 & 60.01 & 17.55 & 17.40\\
-密集战斗 & 12.19 & 13.16 & 60.23 & 60.24 & 24.26 & 21.69\\
-三系施法 & 7.79 & 8.30 & 60.00 & 59.99 & 20.09 & 20.17\\
-首领战 & 6.77 & 7.53 & 60.12 & 60.11 & 19.66 & 19.86\\
-暂停 & 0.53 & 0.55 & -- & -- & -- & --\\
-最小化 & 0.96 & 0.67 & -- & -- & -- & --\\
+场景 & A & B & A & B & A & B\\\midrule
+主菜单 & 2.17 & 2.49 & 165 & 165 & 16.84 & 16.89\\
+普通战斗 & 3.45 & 3.08 & 213 & 185 & 17.44 & 17.38\\
+密集战斗 & 12.26 & 9.47 & 933 & 511 & 20.40 & 20.55\\
+三系施法 & 8.89 & 7.66 & 595 & 470 & 19.70 & 19.88\\
+首领战 & 7.35 & 6.20 & 471 & 358 & 19.75 & 19.87\\
+暂停 & 0.33 & 0.22 & -- & -- & -- & --\\
+最小化 & 0.39 & 0.05 & -- & -- & -- & --\\
 \bottomrule
 \end{tabularx}
 
-每列取三轮对应指标的中位数。暂停和最小化时只报告 CPU 与内存。常规、密集场景分别放入 8 和 100 个敌人，施法与首领场景各 18 个。施法场景在模型计数为 31、38、45 时依次提交火、冰、雷技能。
+测试程序以第 1 关为入口，替换出怪队列并把敌人生命设为 100 万。普通、密集场景分别为 8、100 个敌人，施法与首领场景各 18 个。普通战斗用初始弓，其余战斗用幻影长弓、满敏捷、9 级多重箭、20 级魔力研究、2 级双设施和三系三阶技能。首领场景将督军特殊周期缩至 60 步。这些条件仅用于复测。
 
-下表单位为 MiB。工作集反映当前驻留在物理内存中的进程页面，私有内存反映进程专用提交量。各先取轮内采样中位数，再取三轮的中位数。
+\textbf{计数器。}CPU 为进程处理器时间增量除以实耗时间和 6 个逻辑处理器。工作集是驻留物理内存，私有字节是进程专用提交量，二者不可相加。下表以 MiB 为单位，每轮先取采样中位数。
 
 \begin{tabularx}{\linewidth}{@{}YZZZZ@{}}
 \toprule
-场景 & 1.8.2 工作集 & 1.8.3 工作集 & 1.8.2 私有内存 & 1.8.3 私有内存\\\midrule
-菜单 & 279.27 & 281.68 & 348.28 & 353.11\\
-常规战斗 & 279.87 & 282.02 & 348.61 & 353.23\\
-密集战斗 & 279.93 & 282.03 & 348.59 & 353.38\\
-三系施法 & 279.81 & 282.02 & 348.59 & 353.23\\
-首领战 & 279.83 & 282.07 & 348.61 & 353.23\\
-暂停 & 279.83 & 282.07 & 348.61 & 353.23\\
-最小化 & 279.83 & 282.07 & 348.61 & 353.23\\
+场景 & A 工作集 & B 工作集 & A 私有字节 & B 私有字节\\\midrule
+主菜单 & 225.00 & 297.21 & 335.42 & 357.65\\
+普通战斗 & 225.46 & 297.21 & 346.12 & 357.65\\
+密集战斗 & 226.58 & 297.21 & 346.39 & 357.92\\
+三系施法 & 227.67 & 297.30 & 346.39 & 358.12\\
+首领战 & 227.76 & 297.33 & 346.39 & 358.12\\
+暂停 & 225.91 & 297.33 & 346.39 & 358.12\\
+最小化 & 224.99 & 297.31 & 343.19 & 358.05\\
 \bottomrule
 \end{tabularx}
 
-\textbf{密集战斗。}两版平均帧率均接近 60 FPS。v1.8.3 的 CPU 占比高 0.97 个百分点，私有内存多 4.79 MiB，帧时 P95 低 2.57 ms。三轮模拟步耗时 P95 分别为 4.772、4.956、9.044 ms。短时采样有波动，不能据此把差异归因于单项改动。
+\textbf{解释。}密集战斗绘制调用减少约 45\%，战斗帧率仍约 60 FPS。两次首次普通战斗进场由 831.92、854.34 ms 缩至 290.79、260.10 ms。主菜单开销和内存增加，首领战 P95 也略升。普通战斗及首领战六轮中各有一帧达到 40.63、61.69 ms。工作集还受操作系统调度影响。
 
-\textbf{测量范围。}探针使用临时入口，只用于固定负载复测。第 15.3 节的引擎静态内存来自源码探针。Release 探针的静态内存读数为 0，表中采用系统进程计数器。
+\textbf{长期观察。}单次短采样不能判定泄漏。另用 \code{long_soak.gd} 运行 108\,000 步，即 60 分钟模拟时间，观察模拟步耗时、引擎静态内存和节点数。再对照连续关卡切换的纹理与进程计数器。本节表格用于复查前述两个提交。当前版本优化与验收数据见 \href{https://github.com/bei-li16/DefenderGame/blob/v1.9.0/docs/v1.9.0-validation.md}{本版验证报告}。
 
-\textbf{逻辑压力与长跑。}v1.8.3 在无窗口模式下维持 100 名敌人和 200 支静止弩箭。5 个模拟分钟内，步耗时均值 1.014 ms，P95 为 1.296 ms。另跑 108\,000 步，覆盖 60 个模拟分钟，实际耗时 117.30 秒，步耗时 P95 为 1.497 ms，静态内存增长 3.17 MiB，起止节点数均为 3。
-\source{tools/measure_release.ps1, tests/release_scenarios.gd, tests/performance_stress.gd, tests/long_soak.gd}
+\clearpage
+\subsection{连续切场与长帧复测}
+\code{tools/measure_stability.ps1} 在指定输出目录复制工程并导出带测量入口的独立 Release。该入口只在测试副本中作为 Autoload 运行，使用独立的便携存档。固定高画质、垂直同步、$1920\times1080$ 窗口与种子 8301。为保持目标数量，测量场景将怪物移速设为 0、生命上限设为 1000 万。此负载用于测帧时间和资源驻留。
 
+\begin{tabularx}{\linewidth}{@{}P{26mm}Y@{}}
+\toprule
+每轮顺序 & 验证目的与构造条件\\\midrule
+普通战斗 & 8 个敌人，默认武器和普通地面。检查从菜单进入战斗后的箭矢数量和资源切换。\\
+密集战斗 & 100 个敌人，幻影长弓和双设施。观察批量绘制、角色动画、命中反馈与逻辑步耗时。\\
+连续施法 & 18 个敌人。从第 35 步起，每 20 步轮换三系三阶法术，补满魔力并清除该技能冷却，刻意制造高负载。\\
+首领战 & 18 个敌人，按轮次依次测督军、巨人和女王。首领生命设为上限的 49\%，特殊攻击周期设为 60 步，覆盖二阶段。\\
+\bottomrule
+\end{tabularx}
+
+每次开战前都回到菜单，最后再返回一次。默认运行三轮，每轮四个战斗窗口和四个菜单窗口，另加最后一个菜单窗口，共 $8\times3+1=25$ 段。每段独立记录切场、首帧后 1 秒预热、稳定采样。默认战斗稳定采样 15 秒，菜单 1 秒。期间不要切换应用。
+
+\subsection{怎样分析一次长帧}
+探针记录超过 33\,333 微秒的帧间隔。先判断发生在预热还是稳定采样，再按场景、步号与动作事件关联。发出施法或首领特殊攻击事件后 12 步内另计动作附近的帧时间。接近某次施法只能说明时间相关，定位原因还需对照逻辑耗时与绘制阶段。
+
+\begin{tabularx}{\linewidth}{@{}P{33mm}Y@{}}
+\toprule
+文件 & 重点检查\\\midrule
+\code{frames.json} & 比较阶段耗时、P95、P99、最大帧、平均绘制调用、节点及图集。确认目标数量、各系施法与首领特殊攻击确实触发。\\
+\code{spikes.json} & 对照慢帧的模拟步数、步耗时、事件量、敌人、箭和特效数。空闲回调至绘制完成的间隔含多项工作，不能直接当作 GPU 时间。\\
+\code{process.csv} & 按阶段记录 CPU 处理器时间、工作集和私有字节，检查各段是否有充分采样。\\
+\code{metrics.csv} & 按阶段汇总帧时间和进程计数器。比较同一地形再入后的内存与资源，不把不同首领的图集差异计为泄漏。\\
+\bottomrule
+\end{tabularx}
+
+{\small
+\begin{verbatim}
+$out = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
+.\tools\measure_stability.ps1 -GodotConsole $console -OutputDirectory $out
+\end{verbatim}
+}
+\noindent 以上命令中 \code{$console} 的定义见第 20 节。目录须在被测工程之外，运行前不能已存在。
+\source{tools/measure_stability.ps1, tests/release_stability.gd, docs/v1.9.0-validation.md}
 \clearpage
 \nextsection{发行构建、资源合规与可追溯性}
 \subsection{从源码到 Windows 压缩包}
-入口为 \code{tools/build_windows.ps1}，默认 Release。使用 Godot 4.7.2 Stable 与匹配的 Windows x86\_64 导出模板。工作区有未提交的跟踪改动或未忽略的新文件时停止构建。
+在干净工作区运行 \code{tools/build_windows.ps1}，默认使用 Release。需要 Godot 4.7.2 Stable 与匹配的 Windows x86\_64 导出模板。
 
 \begin{enumerate}
-\item 校验规则并运行第 15 节的 19 个脚本。生成 Godot 和第三方声明，若与版本库不符则停止。
-\item 用 \code{run_pack_preflight.ps1} 导出独立 PCK，在新目录中检查资源、音频、角色布局、提交号和配置摘要，隔离便携存档并验证启动。
-\item 校验许可，写入 \code{content/build/build-manifest.json}，检查模板。删除同名旧 PCK，按 Windows Desktop 预设导出内嵌资源的 EXE。
-\item 在副本中试启动，核对文件与产品版本。将程序和三份文本压缩后重开 ZIP，核对成员名称和数量。压缩遇到 I/O 异常时等 8 秒重试一次。
-\item 正式构建对 EXE 和 ZIP 计算 SHA-256。清单每行依次为小写摘要、两个空格和下载文件名。
+\item 校验规则并运行第 15 节的 22 组脚本。生成 Godot 和第三方声明，若与版本库不符则停止。
+\item 用 \code{run_pack_preflight.ps1} 导出独立 PCK，检查路径、音频、图集、提交与配置摘要。
+\item 校验许可并写 \code{content/build/build-manifest.json}。删除同名旧 PCK，导出内嵌资源的 EXE。
+\item 在副本中试启动并核对版本。压缩后复查 ZIP 成员。遇 I/O 异常等 8 秒重试一次。
+\item 生成校验清单，每行依次为小写 SHA-256、两个空格和文件名。
 \end{enumerate}
 
 \subsection{资源与许可}
-导出预设使用 \code{all_resources}，排除参考资料、文档、测试、工具、构建目录、存档、备份、临时文件、许可模板和 15 张 PNG。探针核对 31 条必需路径、24 段录音、9 张角色图集和 35 条排除路径。每套角色图集的矩形和锚点各有 24 项。
+预设 \code{all_resources} 排除参考资料、文档、测试、工具、构建目录、玩家数据、许可模板及 15 张 PNG。探针复核 31 条必需路径、24 段录音、9 张角色图集和 35 条排除路径。
 
 \begin{tabularx}{\linewidth}{@{}P{48mm}Y@{}}
 \toprule
 ZIP 根目录文件 & 用途\\\midrule
-\code{DefenderGame.exe} & 内嵌资源的 Windows x64 程序，版本 1.8.3.0，未签名。\\
+\code{DefenderGame.exe} & 内嵌资源的 Windows x64 程序，版本 1.9.0.0，未签名。\\
 \code{README.txt} & 安装、操作、存档迁移与运行说明。\\
 \code{GAME_LICENSE.txt} & 项目代码与原创内容的 MIT 许可及第三方素材说明。\\
 \code{GODOT_COPYRIGHT.txt} & Godot 引擎与相关第三方组件的许可声明。\\
@@ -952,19 +1137,26 @@ ZIP 根目录文件 & 用途\\\midrule
 \source{export_presets.cfg, tools/build_windows.ps1, tools/verify_export_pack.gd, release/GAME_LICENSE.txt}
 
 \subsection{发布文件校验}
-\href{\ReleaseURL}{GitHub Release v1.8.3} 对应提交 \code{7a306cddac4115a6264fd07636043f7742bb925f}。表中两项的大小和 SHA-256 与本地及 GitHub 记录一致。
+\href{\ReleaseURL}{GitHub Release v1.9.0} 提供以下附件。构建脚本先为 EXE 和 ZIP 生成清单，发布时加入本版 PDF 的 SHA-256。
 
-\begin{tabularx}{\linewidth}{@{}Yr@{}}
+\begin{tabularx}{\linewidth}{@{}P{88mm}Y@{}}
 \toprule
-文件名与 SHA-256 & 大小（字节）\\\midrule
-\href{https://github.com/bei-li16/DefenderGame/releases/download/v1.8.3/DefenderGame.exe}{\code{DefenderGame.exe}} & 151\,652\,736\\
-\multicolumn{2}{@{}l@{}}{\footnotesize\code{04793993ab8144401244f241b1a34c3a3b1e58fdb6a4cd847de9ceb4752e41b5}}\\[3pt]
-\href{https://github.com/bei-li16/DefenderGame/releases/download/v1.8.3/Aegis-of-Ember-1.8.3-Windows-x64.zip}{\code{Aegis-of-Ember-1.8.3-Windows-x64.zip}} & 81\,050\,103\\
-\multicolumn{2}{@{}l@{}}{\footnotesize\code{f8085041adfd5bf6a2abdcf0a5b378587d9703951d04f233e6c88d7fb4437930}}\\
+发行附件 & 用途\\\midrule
+\href{https://github.com/bei-li16/DefenderGame/releases/download/v1.9.0/DefenderGame.exe}{\code{DefenderGame.exe}} & 独立可执行文件\\
+\href{https://github.com/bei-li16/DefenderGame/releases/download/v1.9.0/Aegis-of-Ember-1.9.0-Windows-x64.zip}{\code{Aegis-of-Ember-1.9.0-Windows-x64.zip}} & 含说明与许可的完整包\\
+\href{https://github.com/bei-li16/DefenderGame/releases/download/v1.9.0/DefenderGame-design-architecture.pdf}{\code{DefenderGame-design-architecture.pdf}} & 本版机制与实现文档\\
+\href{https://github.com/bei-li16/DefenderGame/releases/download/v1.9.0/SHA256SUMS.txt}{\code{SHA256SUMS.txt}} & 上述三个文件的校验清单\\
 \bottomrule
 \end{tabularx}
 
-将 \href{https://github.com/bei-li16/DefenderGame/releases/download/v1.8.3/SHA256SUMS.txt}{\code{SHA256SUMS.txt}} 与下载文件放在同一目录，用 PowerShell 的 \code{Get-FileHash} 逐项核对。源码构建后，EXE 位于 \path{Builds/Windows/}，ZIP 与清单位于 \path{Builds/}。三者均不纳入 Git。
+将文件和清单放在同一目录，用 PowerShell 核对。应返回 \code{True}，校验其他附件时替换文件名。
+{\small
+\begin{verbatim}
+$name = 'Aegis-of-Ember-1.9.0-Windows-x64.zip'
+$sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $name).Hash.ToLowerInvariant()
+(Get-Content .\SHA256SUMS.txt) -ccontains ($sha + (' ' * 2) + $name)
+\end{verbatim}
+}
 
 \clearpage
 \nextsection{实现边界与维护风险}
@@ -972,16 +1164,16 @@ ZIP 根目录文件 & 用途\\\midrule
 \subsection{档案完整性}
 \begin{itemize}
 \item 购买在档案副本上完成。若发生“无法保存进度”，分别检查前置资格、候选档案校验与底层文件操作。用旧档验证震击长弓时，同时核对解锁记录、扣款次数以及读档后的装备。
-\item 切换存档槽时，旧槽计时、目标档案和活动槽设置分别写入。旧槽计时刷新失败不会阻止后续切槽，目标档案保存成功后设置仍可能保存失败。故障测试应覆盖这几个时间点。
-\item 主档丢失且备份无效时会使用默认值。排查异常时先保留整个存档目录，记录各文件的大小和时间，再对副本做恢复测试。
-\item 最佳记录按关卡累计，永久奖励账本按结算身份累计。超长档案会增加复制、序列化、校验和备份的开销。修改账本结构时须验证旧局重试不会重复发奖。
+\item 切换存档槽时，旧槽计时、目标档案和活动槽设置分别写入。旧槽计时写入失败会阻止切换。设置写入失败时，目标档案可能已更新。故障测试应分别覆盖这些时间点。
+\item 主档丢失且备份无效时，游戏报告读取失败。先保留整个目录，记录各文件大小和时间，再对副本做恢复测试。新建档案会写入当前槽。
+\item 最佳记录按关卡累计，永久奖励账本按结算身份累计。超长档案会增加复制、序列化、校验和备份开销。修改账本时须验证旧局重试不会重复发奖。
 \end{itemize}
 
 \subsection{数值、回放与性能}
 \begin{itemize}
 \item 普通玩法区间已用百关路线复核。极深关卡的编号、对数缩放、价格封顶和大额货币仍需分别测试。编号可表示的上界与实际逐关通关的覆盖范围相差很大。
 \item 复查事件差异时保留初始档案、配置内容、引擎版本、种子和有序命令。先定位首次分歧的模拟步，再检查随机数流、碰撞取整与同一步命令顺序。
-\item 长跑的节点净增为零只描述起止两个采样点。后续复测应同时观察尾部帧时、工作集、私有内存及贴图资源。暂停与最小化分别比较 CPU 占用。
+\item 长跑的节点净增为零只描述起止两个采样点。比较长帧、工作集、私有内存和纹理时，先区分同一关卡重试、不同阵型切换和材质首次加载。
 \end{itemize}
 
 \nextsection{改动定位与回归选择}
@@ -1025,7 +1217,7 @@ ZIP 根目录文件 & 用途\\\midrule
 \path{src/core/rules/skill_catalog.gd} & 技能可用性、装备与有效属性。\\
 \path{src/core/rules/stage_catalog.gd} & 规范 ID、摘要、无尽曲线与当前计划。\\
 \path{src/core/rules/research_catalog.gd} & 有限与持续研究、价格与安全运算。\\
-\path{src/core/rules/progression.gd} & 由经验值推导玩家显示等级。\\
+\path{src/core/rules/progression.gd} & 经验等级、精英阶位与安全整数累加。\\
 \path{src/core/rules/deterministic_rng.gd} & 线性同余随机数与离散抽样。\\
 \path{src/core/rules/content_validator.gd} & 配置、引用、树、预算、双语校验。\\
 \path{src/core/replay/event_hasher.gd} & 事件/快照 JSON 的 SHA-256。\\
@@ -1033,20 +1225,20 @@ ZIP 根目录文件 & 用途\\\midrule
 \path{src/presentation/menus/bootstrap.gd} & 启动与失败恢复界面。\\
 \path{src/presentation/menus/main_menu.gd} & 主菜单战术提示、装备、选关、研究、荣誉、存档和设置。\\
 \path{src/presentation/menus/research_tree.gd} & 研究布局、节点、前置边与选择。\\
-\path{src/presentation/menus/menu_backdrop.gd} & 菜单图与遮罩。\\
+\path{src/presentation/menus/menu_backdrop.gd} & 菜单背景、遮罩和独立动画层。\\
 \path{src/presentation/gameplay/gameplay.gd} & 战场、施法、失焦处理、暂停与结算。\\
 \path{src/presentation/gameplay/gameplay_hud.gd} & 进度、生命与法力、选技提示及缓存、首领预警。\\
 \path{src/presentation/gameplay/skill_button.gd} & 阶位、冷却和法力状态按钮。\\
 \path{src/presentation/gameplay/magic_cursor.gd} & 九种材质图标、合法性与状态光标。\\
-\path{src/presentation/art/game_art.gd} & PNG、图集、UV 与四边形缓存。\\
-\path{src/presentation/art/bolt_visuals.gd} & 四种弩箭裁切、方向与箭尖定位。\\
+\path{src/presentation/art/game_art.gd} & 纹理预载与释放、图集区域、UV 及网格缓存。\\
+\path{src/presentation/art/bolt_visuals.gd} & 四种箭矢裁切、合批与命中火花。\\
 \path{src/presentation/art/element_icon.gd} & 复用九种图集的可缩放元素图标。\\
 \path{src/presentation/art/castle_view.gd} & 固定墙线与塔楼、背景、弩机和受击锚点。\\
 \path{src/presentation/art/courtyard_view.gd} & 不透明内院、铺地裁切、地基阴影。\\
 \path{src/presentation/art/creature_visuals.gd} & 每实体插值、动作时钟、事件与尸体回收。\\
 \path{src/presentation/art/creature_animation.gd} & 图集帧、UV、脚底锚点、动作优先级与时长。\\
 \path{src/presentation/art/creature_effects.gd} & 阴影、预警、首领技能和材质死亡碎屑。\\
-\path{src/presentation/art/fortress_visuals.gd} & 弩机后坐、放电、熔岩和墙面碎屑。\\
+\path{src/presentation/art/fortress_visuals.gd} & 弩机装填、后坐、放电、熔岩与冰封。\\
 \path{src/presentation/art/spell_icons.gd} & 三系九种技能图集及跨界面映射。\\
 \path{src/presentation/art/spell_visuals.gd} & 三系飞行、命中、残留与状态图集绘制。\\
 \path{src/presentation/art/ui_assets.gd} & 九宫格皮肤、符号、按钮与面板材质。\\
@@ -1073,32 +1265,33 @@ ZIP 根目录文件 & 用途\\\midrule
 攻击与技能 & \path{docs/attack-research-reimplementation.md}、\path{docs/bolt-and-forge-fixes.md}、\path{docs/skill-chains-reimplementation.md}。\\
 长期成长 & \path{docs/endless-stages.md}、\path{docs/endless-research.md}、\path{docs/growth-validation.md}。\\
 界面与视听 & \path{docs/production-ui.md}、\path{docs/straight-wall-art.md}、\path{docs/creature-animation.md}、\path{docs/elemental-vfx.md}、\path{docs/combat-audio.md}。\\
-交付与验证 & \path{export_presets.cfg}、\path{release/}、\path{tests/}、\path{tools/} 及 \href{\ReleaseURL}{发行页}。第 15 节分别标注发行记录与标签复测。\\
+交付与验证 & \path{docs/v1.9.0-validation.md}、\path{export_presets.cfg}、\path{release/}、\path{tests/}、\path{tools/} 及 \href{\ReleaseURL}{发行页}。\\
 \bottomrule
 \end{tabularx}
 
 \subsection{从标签复核玩法}
-在 v1.8.3 独立副本根目录打开 PowerShell，将 Godot 控制台程序加入 PATH，逐条执行并检查退出码。其余回归脚本见第 15 节。
+在 v1.9.0 独立副本根目录打开 PowerShell，将 Godot 控制台程序加入 PATH，逐条执行并检查退出码。其余回归脚本见第 15 节。
 {\small
 \begin{verbatim}
 $engine = 'Godot_v4.7.2-stable_win64_console.exe'
 & $engine --headless --path . --import
 & $engine --headless --path . --script res://tools/validate_content.gd
 & $engine --headless --path . --script res://tests/run_all.gd
-& $engine --headless --path . --script res://tests/growth_acceptance.gd -- --full
+& $engine --headless --path . --script res://tests/growth_acceptance.gd -- --balance
 \end{verbatim}
 }
 
 \subsection{图形复测与发行}
-\code{tools/run_windows_runtime_acceptance.ps1} 接收图形版引擎路径。复测第 15 节时，分别在 v1.8.2、v1.8.3 副本执行测量命令，指定不存在的输出目录。该脚本临时替换入口场景。正式构建另用干净工作区和匹配的导出模板。
+进场脚本可另传 \code{-- --immediate} 复查快速开战。性能脚本临时替换入口，输出目录须不存在。比较两版时用同一脚本和探针，通过 \code{-ProjectPath} 指向对应副本。构建另用干净副本。
 {\small
 \begin{verbatim}
 $console = (Get-Command $engine).Source
+& $console --path . --resolution 1920x1080 --script res://tests/battle_entry_acceptance.gd
 .\tools\measure_release.ps1 -GodotConsole $console -OutputDirectory .\measure
 .\tools\build_windows.ps1 -GodotConsole $console -Configuration Release
 \end{verbatim}
 }
-测量和构建在不同副本中执行。用 \code{tools/clean_builds.ps1} 预览清理项，核对后加 \code{-Apply}。另行清理测量目录，保留玩家存档和当前发行文件。
+在 \code{metrics.csv} 按轮次与场景复查统计。构建输出 EXE 到 \path{Builds/Windows/}，ZIP 和清单到 \path{Builds/}，均不纳入 Git。
 
 \subsection{重新生成本文}
 在文档所在提交使用 Windows 字体、XeLaTeX 和 ctex，指定独立输出目录。至少编译两次，直至目录和引用稳定。核查日志与分页，将同名 PDF 放回 \path{docs/}，清理辅助文件。

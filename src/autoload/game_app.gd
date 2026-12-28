@@ -44,6 +44,10 @@ var _loading_gameplay := false
 
 
 func _ready() -> void:
+	# Some windowed drivers report VSync enabled but never wait for a refresh.
+	# Bound rendering separately from the 30 Hz simulation and offline tests.
+	if DisplayServer.get_name() != "headless" and Engine.max_fps == 0:
+		Engine.max_fps = 60
 	# Scripted runs (headless tests and tools via --script) must never load or
 	# write the player's real profile: isolate the default save directory and
 	# start it fresh. The shipped game never runs with --script.
@@ -59,6 +63,11 @@ func _ready() -> void:
 	audio.name = "ProceduralAudio"
 	add_child(audio)
 	initialize()
+
+
+func _exit_tree() -> void:
+	# Closing the app during prefetch skips the menu's next poll.
+	_finish_scene_load()
 
 
 func _notification(what: int) -> void:

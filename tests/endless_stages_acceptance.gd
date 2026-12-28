@@ -24,6 +24,7 @@ func _run() -> void:
 	config = app.get("content").rules
 	_check_generation()
 	_check_formations()
+	_check_returning_bosses()
 	_check_validation()
 	_check_spawn_delivery()
 	_check_rewards_and_saves()
@@ -127,7 +128,69 @@ func _check_formations() -> void:
 				_expect(not Validator.validate(invalid).is_empty(), "reject unbounded weapon trait " + field)
 
 
+func _check_returning_bosses() -> void:
+	for number in [10, 20, 30, 40, 50, 60, 100, 1000]:
+		var model := RunModel.new()
+		model.setup(config, StageCatalog.id_for(number), 7000 + number, _profile(number))
+		var boss_id: String = model.stage.boss_id
+		var template: Dictionary = app.get("content").find_by_id("enemies", boss_id)
+		var index := 0
+		while index < model.spawn_queue.size() and model.spawn_queue[index].enemy_id != boss_id:
+			index += 1
+		if index == model.spawn_queue.size():
+			_expect(false, "missing returning boss %d" % number)
+			continue
+		var generated: bool = number > 30
+		if generated:
+			var slots: int = (model.spawn_queue.size() - 1) / int(model.stage.wave_count)
+			var expected := model.spawn_queue.size() - slots - 1 + slots * 35 / 100
+			_expect(index == expected and model.spawn_queue[index].tick == model.spawn_queue[index + 1].tick
+				and model.spawn_queue.back().tick == config.world.spawn_start_tick + model.stage.spawn_duration_ticks,
+				"stage %d boss arrives with escorts without shortening the last wave" % number)
+		# Jump to the scheduled boss to inspect the live template, cooldown and
+		# death reward. _drain below separately checks the complete wave plan.
+		model.spawn_cursor = index
+		model.tick = int(model.spawn_queue[index].tick) - 1
+		model.step([])
+		var boss: Dictionary = model.enemies[0]
+		var scales := StageCatalog.enemy_scaling(config, number)
+		var base_hp := int(template.hp)
+		var hp_scale := int(scales.hp)
+		if generated:
+			base_hp = maxi(4200, base_hp)
+			hp_scale += mini(7500, int(5000 * StageCatalog.pressure_at(config, number)))
+		_expect(boss.hp == base_hp * hp_scale / 1000 and boss.hp == boss.max_hp, "stage %d boss HP" % number)
+		var delay := 60 if generated else int(template.special_interval_ticks)
+		boss.freeze_ticks = 3
+		var casts: Array[int] = []
+		var spawn_tick := model.tick
+		for i in range(delay + int(template.special_interval_ticks) + 3):
+			for event in model.step([]):
+				if event.type == "boss_special" and not event.aftershock:
+					casts.append(model.tick - spawn_tick + 1)
+		_expect(casts == [delay + 3, delay + 3 + int(template.special_interval_ticks)], "stage %d first charge respects freeze, then full cooldown" % number)
+		var coins := (360 if generated else int(template.reward_coins)) * int(scales.reward) / 1000
+		var xp := (145 if generated else int(template.reward_xp)) * int(scales.xp) / 1000
+		boss.hp = 0
+		model.step([])
+		var hud := model.presentation_snapshot()
+		_expect(hud.coins_earned == coins and hud.xp_earned == xp, "stage %d HUD counts the scaled boss reward once" % number)
+		var cutoff := maxi(model.tick, int(model.spawn_queue.back().tick)) + 2
+		while model.status == "running" and model.tick < cutoff:
+			for enemy in model.enemies:
+				enemy.hp = 0
+			model.step([])
+		var result := model.result()
+		_expect(result.status == "victory" and result.coins == model.coins_earned + model.stage.clear_reward.coins
+			and result.xp == model.xp_earned + model.stage.clear_reward.xp, "stage %d settlement adds only one clear payment" % number)
+
+
 func _check_validation() -> void:
+	for mutation in [{"escort_slot_pct": 100}, {"first_special_ticks": 29}, {"first_special_ticks": 121},
+			{"min_base_hp": 0}, {"hp_bonus_limit": 100001}, {"hp_per_pressure": 1.5}, {"min_base_coins": -1}, {"min_base_xp": 0}]:
+		var bad := config.duplicate(true)
+		bad.endless_stages.returning_boss.merge(mutation, true)
+		_expect(not Validator.validate(bad).is_empty(), "reject unsafe returning boss rule " + str(mutation))
 	for mutation in [
 		{"formations": []}, {"block_bonus_pct": 101},
 		{"formations": [{"id": "airborne", "focus": "frost_titan", "weight_bonus": 1}]},

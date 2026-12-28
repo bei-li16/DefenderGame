@@ -4,6 +4,7 @@ extends SceneTree
 const Upgrade = preload("res://src/application/upgrade_service.gd")
 const FailingSave = preload("res://tests/support/failing_save_service.gd")
 const Attack = preload("res://src/core/rules/attack_catalog.gd")
+const Art = preload("res://src/presentation/art/game_art.gd")
 var app: Node
 var passes := 0
 var failures: Array[String] = []
@@ -80,7 +81,16 @@ func _run() -> void:
 	(menu.find_child("ResearchPurchaseButton", true, false) as Button).pressed.emit()
 	await process_frame
 	_expect(not _has_save_error(menu) and _has_text(menu, app.call("text", "feedback.missing_prerequisite")), "missing prerequisite is not misreported as disk failure")
+	if not DisplayServer.get_name().contains("headless"):
+		# Force an outstanding request even on machines where the initial
+		# stage finished loading before the last button press.
+		Art.finish_warmup()
+		Art.release_texture("anim_matron")
+		Art.warm_texture("anim_matron")
+		_expect(Art._pending_key == "anim_matron", "menu has a pending texture on close")
 	menu.free()
+	if not DisplayServer.get_name().contains("headless"):
+		_expect(Art._pending_key.is_empty() and Art._textures.has("anim_matron"), "menu exit consumes the pending load")
 	app.get("audio").stop_all()
 	for failure in failures:
 		push_error("[FORGE FAIL] " + failure)

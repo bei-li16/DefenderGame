@@ -35,6 +35,8 @@ var _research_selection: Dictionary = {}
 var _research_offsets: Dictionary = {}
 var _settings_note: Label
 var _warm_keys: Array[String] = []
+var _warm_sheets := {}
+var _showing_bosses := false
 var _warm_step := 0
 
 const WEAPON_GLYPHS := {
@@ -58,6 +60,11 @@ func _ready() -> void:
 		_show_upgrades()
 
 
+func _exit_tree() -> void:
+	if get_viewport() == get_tree().root:
+		Art.finish_warmup()
+
+
 func _plan_warmup(stage_number: int) -> void:
 	if DisplayServer.get_name().contains("headless") or get_viewport() != get_tree().root:
 		return
@@ -70,8 +77,11 @@ func _plan_warmup(stage_number: int) -> void:
 			ids.append(id)
 	_warm_keys.clear()
 	var moat := ResearchCatalog.level(rules, GameApp.profile, "lava_moat") > 0
+	Art.release_texture("battle" if moat else "lava")
 	_warm_keys.append("lava" if moat else "battle")
-	for art in CreatureAnimation.stage_sheets(ids):
+	_warm_sheets = CreatureAnimation.stage_sheets(ids)
+	CreatureAnimation.retain_sheets(_warm_sheets)
+	for art in _warm_sheets:
 		_warm_keys.append("anim_" + art)
 	_warm_keys.append_array(Art.BATTLE_KEYS)
 	_warm_step = 0
@@ -1367,6 +1377,7 @@ func _show_tutorial(section: String = "controls") -> void:
 			for element in ["fire", "ice", "lightning"]:
 				_guide_entry(body, SpellIcons.texture(element, 1), "skill." + element, "guide.control." + element)
 		"bosses":
+			_showing_bosses = true
 			_guide_label(body, GameApp.text("guide.bosses.intro"), 20, Color("f0d699"))
 			for boss in [["dragon", "enemy.boss"], ["giant", "enemy.frost_boss"], ["matron", "enemy.storm_boss"]]:
 				_guide_entry(body, CreatureAnimation.cell(boss[0], 0, 0), boss[1], "guide.bosses." + boss[0])
@@ -1441,6 +1452,9 @@ func _clear_content() -> void:
 	for child in _content_margin.get_children():
 		_content_margin.remove_child(child)
 		child.queue_free()
+	if _showing_bosses and get_viewport() == get_tree().root:
+		CreatureAnimation.retain_sheets(_warm_sheets)
+	_showing_bosses = false
 
 
 func _add_back_button(stack: BoxContainer, destination: Callable = Callable()) -> void:

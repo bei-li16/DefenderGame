@@ -86,6 +86,9 @@ var _last_known_positions: Dictionary = {}
 
 func _ready() -> void:
 	if get_viewport() == get_tree().root:
+		# Only the menu draws this full-size plate. SubViewport previews can
+		# coexist with a visible menu and must leave its draw list untouched.
+		Art.release_texture("menu")
 		GameApp.set_battlefield_visible(true)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	get_window().mouse_entered.connect(func() -> void: _pointer_inside_window = true)

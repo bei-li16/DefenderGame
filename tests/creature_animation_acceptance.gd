@@ -65,11 +65,19 @@ func _check_assets() -> void:
 	for art in Motion.SETTINGS:
 		var sheet := Art.texture("anim_" + art)
 		_expect(sheet != null and sheet.get_width() <= 2048, art + " imported bounded sheet")
+		# CPU pixel reads need a decompressed copy of the entire atlas.
+		# Keep the actual texture compressed for the live draw checks below.
+		var sheet_image := sheet.get_image()
+		if sheet_image.is_compressed():
+			var decoded := sheet_image.decompress()
+			_expect(decoded == OK, art + " supports pixel checks")
+			if decoded != OK:
+				continue
 		var distinct := {}
 		for row in range(4):
 			for frame in range(6):
 				var cell := Motion.cell(art, row, frame)
-				var pixels := cell.get_image()
+				var pixels := sheet_image.get_region(Rect2i(cell.region))
 				distinct[hash(pixels.get_data())] = true
 				_expect(pixels.detect_alpha() != Image.ALPHA_NONE, "%s %d/%d real alpha" % [art, row, frame])
 				var rect := Motion.rectangle(art, row, frame, Vector2(900, 600))

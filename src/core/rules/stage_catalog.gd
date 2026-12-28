@@ -193,11 +193,17 @@ static func _build_groups(config: Dictionary, stage: Dictionary) -> Array[Dictio
 		var slots := count / waves + (1 if wave < count % waves else 0)
 		var start := first + duration * wave / waves
 		var end := first + duration * (wave + 1) / waves
-		if wave < waves - 1 or bool(stage["boss"]):
+		if wave < waves - 1:
 			end -= int(rules["wave_gap_ticks"])
+		# Let the boss arrive alongside its escort. A lone boss spawning
+		# after the last gap has nobody left to rally with its war cry.
+		var boss_slot := -1
+		if wave == waves - 1 and bool(stage["boss"]):
+			boss_slot = slots * int(rules["returning_boss"]["escort_slot_pct"]) / 100
 		for index in range(slots):
-			groups.append({"enemy_id": pool[cursor], "count": 1, "interval_ticks": 1, "wave": wave + 1, "at_tick": start + (end - start) * index / maxi(1, slots - 1)})
+			var at_tick := start + (end - start) * index / maxi(1, slots - 1)
+			if index == boss_slot:
+				groups.append({"enemy_id": stage["boss_id"], "count": 1, "interval_ticks": 1, "wave": waves, "at_tick": at_tick})
+			groups.append({"enemy_id": pool[cursor], "count": 1, "interval_ticks": 1, "wave": wave + 1, "at_tick": at_tick})
 			cursor += 1
-	if bool(stage["boss"]):
-		groups.append({"enemy_id": stage["boss_id"], "count": 1, "interval_ticks": 1, "wave": waves, "at_tick": first + duration})
 	return groups

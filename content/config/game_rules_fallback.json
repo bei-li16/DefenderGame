@@ -41,6 +41,15 @@
   "endless_stages": {
     "authored_stage_count": 30,
     "boss_interval": 10,
+    "returning_boss": {
+      "escort_slot_pct": 35,
+      "first_special_ticks": 60,
+      "min_base_hp": 4200,
+      "hp_per_pressure": 5000,
+      "hp_bonus_limit": 7500,
+      "min_base_coins": 360,
+      "min_base_xp": 145
+    },
     "boss_rotation": [
       "ember_warlord",
       "frost_titan",
@@ -104,7 +113,7 @@
       }
     ],
     "enemy_scaling": {
-      "hp_per_pressure": 900,
+      "hp_per_pressure": 1800,
       "hp_per_power": 18,
       "hp_power": 0.72,
       "damage_per_pressure": 450,
@@ -116,7 +125,7 @@
       "xp_per_pressure": 180
     },
     "clear_reward": {
-      "coins_base": 1195,
+      "coins_base": 1695,
       "coins_per_pressure": 220,
       "xp_base": 380,
       "xp_per_pressure": 70,

@@ -48,7 +48,7 @@ static func warm_texture(key: String) -> bool:
 	if not _pending_key.is_empty():
 		if ResourceLoader.load_threaded_get_status(_pending_path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 			return false
-		texture(_pending_key)
+		finish_warmup()
 	if _textures.has(key):
 		return true
 	var path := "res://Gamematerials/%s.png" % FILES[key]
@@ -58,6 +58,13 @@ static func warm_texture(key: String) -> bool:
 		return false
 	# A failed speculative request must not prevent a normal synchronous load.
 	return true
+
+
+static func finish_warmup() -> void:
+	# Every successful threaded request needs a matching get, even if the
+	# menu closes before the next poll. Keep the result for immediate play.
+	if not _pending_key.is_empty():
+		texture(_pending_key)
 
 
 static func _finish_request() -> Texture2D:
