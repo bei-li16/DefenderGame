@@ -916,6 +916,34 @@ func _level_text(progress: Dictionary) -> String:
 	return GameApp.text("status.level_short") % int(progress.get("level", 1))
 
 
+func _damage_position(position: Vector2) -> Vector2:
+	# Mark all four candidate rows during one scan, keeping the original
+	# priority and bottom-edge wrap even when every row is occupied.
+	var point := Vector2(clampf(position.x, 335, 1830), clampf(position.y - 38, 220, 875))
+	var rows := Vector4.ZERO
+	var y := point.y
+	for i in 4:
+		rows[i] = y
+		y = y + 29 if y + 29 <= 890 else position.y - 88
+	var blocked := 0
+	for index in range(floating_texts.size() - 1, -1, -1):
+		var item := floating_texts[index]
+		if float(item.age) >= 0.93:
+			break
+		if absf(float(item.x) - point.x) >= 96:
+			continue
+		var other_y := float(item.y)
+		for i in 4:
+			if absf(other_y - rows[i]) < 27:
+				blocked |= 1 << i
+		if blocked == 15:
+			break
+	for i in 4:
+		if not (blocked & (1 << i)):
+			return Vector2(point.x, rows[i])
+	return Vector2(point.x, y)
+
+
 func _damage_float(target_id: int, source: String, amount: int, flags: int) -> void:
 	# Aggregate only one short burst from one source on one victim. Keep the
 	# original lifetime so a continuous volley cannot pin the label forever.
@@ -928,22 +956,7 @@ func _damage_float(target_id: int, source: String, amount: int, flags: int) -> v
 			entry = previous
 			break
 	if entry.is_empty():
-		var position := _entity_position(target_id)
-		var point := Vector2(clampf(position.x, 335, 1830), clampf(position.y - 38, 220, 875))
-		for attempt in range(4):
-			var overlaps := false
-			for index in range(floating_texts.size() - 1, -1, -1):
-				var item := floating_texts[index]
-				if float(item.age) >= 0.93:
-					break
-				if absf(float(item.x) - point.x) < 96 and absf(float(item.y) - point.y) < 27:
-					overlaps = true
-					break
-			if not overlaps:
-				break
-			point.y += 29
-			if point.y > 890:
-				point.y = position.y - 88
+		var point := _damage_position(_entity_position(target_id))
 		entry = {"target": target_id, "source": source, "amount": 0, "flags": 0, "x": point.x, "y": point.y, "age": 0.0}
 		_append_float(entry)
 	entry.amount += amount
@@ -1034,10 +1047,11 @@ func _draw() -> void:
 			if effect.kind == "spell" and effect.age >= 0.14:
 				_draw_effect(effect, detail)
 	_creatures.draw_ground(self, detail)
+	var batched_shadows := _creatures.draw_shadows(self)
 	_creatures.draw_retired(self)
 	var enemies: Array = snapshot.get("enemies", [])
 	for key in _draw_order:
-		_draw_enemy(enemies[key & 0xffffffff])
+		_draw_enemy(enemies[key & 0xffffffff], batched_shadows)
 	# The complete fortress already contains its own architectural occlusion.
 	# Draw it once over contacting attackers, then its independently aimed bow.
 	_draw_castle(detail)
@@ -1094,8 +1108,8 @@ func _draw_castle(detail: float) -> void:
 	# The mount stays on the platform; only the upper weapon aims and recoils.
 	FortressVisuals.ballista(self, _aim_visual_angle, _bow_recoil, str(snapshot.get("weapon_id", "basic_bow")), _rail_clear)
 
-func _draw_enemy(enemy: Dictionary) -> void:
-	var position: Vector2 = _creatures.draw_enemy(self, enemy)
+func _draw_enemy(enemy: Dictionary, batched_shadows: bool) -> void:
+	var position: Vector2 = _creatures.draw_enemy(self, enemy, batched_shadows)
 	var radius := float(enemy["collision_radius_milli"]) / 1000.0
 	if int(enemy.get("burn_ticks", 0)) > 0 or int(enemy.get("freeze_ticks", 0)) > 0 or int(enemy.get("stun_ticks", 0)) > 0:
 		SpellVisuals.status(self, enemy, position, radius, _elapsed_visual)

@@ -122,31 +122,41 @@ static func special_windup(enemy: Dictionary) -> float:
 	return maxf(0.001, float(30 - remaining) / 30.0)
 
 
-static func pose(actor: Dictionary) -> Dictionary:
+static func _write_pose(out: Dictionary, row: int, frame: int, state: String, progress: float) -> Dictionary:
+	out.row = row
+	out.frame = frame
+	out.state = state
+	out.progress = progress
+	return out
+
+
+# Callers that keep a pose get an independent value. The renderer consumes
+# one pose at a time and can pass its own scratch dictionary for the frame.
+static func pose(actor: Dictionary, out: Dictionary = {}) -> Dictionary:
 	var enemy: Dictionary = actor["enemy"]
 	var art := str(actor["definition"]["art"]) if actor.has("definition") else str(Art.creature(enemy)["art"])
 	var boss: bool = actor["boss"] if actor.has("boss") else enemy.get("tags", []).has("boss")
 	if actor.has("death"):
 		var collapse := 1.1 if boss else 0.64
-		return {"row": 3, "frame": mini(5, int(float(actor["death"]) / collapse * 6.0)), "state": "death", "progress": float(actor["death"]) / death_seconds(enemy)}
+		return _write_pose(out, 3, mini(5, int(float(actor["death"]) / collapse * 6.0)), "death", float(actor["death"]) / death_seconds(enemy))
 	if float(actor.get("special", 0.0)) > 0.0:
 		var progress := 1.0 - float(actor["special"]) / float(actor.get("release_seconds", 0.85))
-		return {"row": 2, "frame": 3 if progress < 0.24 else (4 if progress < 0.68 else 5), "state": "special", "progress": progress}
+		return _write_pose(out, 2, 3 if progress < 0.24 else (4 if progress < 0.68 else 5), "special", progress)
 	if boss:
 		var windup := special_windup(enemy)
 		if windup > 0.0:
-			return {"row": 2, "frame": mini(2, int(windup * 3.0)), "state": "special_windup", "progress": windup}
+			return _write_pose(out, 2, mini(2, int(windup * 3.0)), "special_windup", windup)
 	if float(actor.get("attack", 0.0)) > 0.0:
 		var progress := clampf(1.0 - float(actor["attack"]) / attack_seconds(enemy), 0.0, 1.0)
-		return {"row": 1, "frame": mini(5, 3 + int(progress * 3.0)), "state": "attack", "progress": progress}
+		return _write_pose(out, 1, mini(5, 3 + int(progress * 3.0)), "attack", progress)
 	var moving := int(enemy["x_milli"]) > int(enemy.get("attack_x_milli", 350000))
 	if not moving:
 		var anticipation_ticks := mini(10, int(enemy.get("attack_interval_ticks", 25)) / 2)
 		var cooldown := int(enemy.get("attack_cooldown", 25))
 		if cooldown <= anticipation_ticks:
 			var progress := clampf(1.0 - float(cooldown) / maxf(1.0, anticipation_ticks), 0, 1)
-			return {"row": 1, "frame": mini(2, int(progress * 3.0)), "state": "attack_windup", "progress": progress}
+			return _write_pose(out, 1, mini(2, int(progress * 3.0)), "attack_windup", progress)
 	if not boss and float(actor.get("hurt", 0.0)) > 0.0:
-		return {"row": 2, "frame": mini(5, int((1.0 - float(actor["hurt"]) / 0.24) * 6.0)), "state": "hurt", "progress": 0.0}
+		return _write_pose(out, 2, mini(5, int((1.0 - float(actor["hurt"]) / 0.24) * 6.0)), "hurt", 0.0)
 	var phase := fposmod(float(actor["clock"]) * float(SETTINGS[art]["fps"]), 6.0)
-	return {"row": 0, "frame": int(phase) if moving or art == "bat" else 0, "state": "walk" if moving else "idle", "progress": phase / 6.0}
+	return _write_pose(out, 0, int(phase) if moving or art == "bat" else 0, "walk" if moving else "idle", phase / 6.0)

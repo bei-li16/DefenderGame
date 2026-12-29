@@ -87,10 +87,10 @@ func _run() -> void:
 		Art.finish_warmup()
 		Art.release_texture("anim_matron")
 		Art.warm_texture("anim_matron")
-		_expect(Art._pending_key == "anim_matron", "menu has a pending texture on close")
+		_expect(Art._pending.has("anim_matron"), "menu has a pending texture on close")
 	menu.free()
 	if not DisplayServer.get_name().contains("headless"):
-		_expect(Art._pending_key.is_empty() and Art._textures.has("anim_matron"), "menu exit consumes the pending load")
+		_expect(Art._pending.is_empty() and Art._textures.has("anim_matron"), "menu exit consumes the pending load")
 	app.get("audio").stop_all()
 	for failure in failures:
 		push_error("[FORGE FAIL] " + failure)

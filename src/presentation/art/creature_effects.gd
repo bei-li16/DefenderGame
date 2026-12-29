@@ -19,7 +19,7 @@ const ANCHORS := {
 static var _shadow_mesh: ArrayMesh
 
 
-static func shadow(canvas: CanvasItem, center: Vector2, width: float, opacity: float) -> void:
+static func shadow_mesh() -> ArrayMesh:
 	# Cache the triangulation as well as the ellipse. CanvasItem transforms
 	# (including camera shake) still apply to every instance.
 	if _shadow_mesh == null:
@@ -36,7 +36,11 @@ static func shadow(canvas: CanvasItem, center: Vector2, width: float, opacity: f
 		arrays[Mesh.ARRAY_INDEX] = indices
 		_shadow_mesh = ArrayMesh.new()
 		_shadow_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	canvas.draw_mesh(_shadow_mesh, null, Transform2D(0, Vector2.ONE * width, 0, center), Color(0.025, 0.02, 0.04, opacity * 0.3))
+	return _shadow_mesh
+
+
+static func shadow(canvas: CanvasItem, center: Vector2, width: float, opacity: float) -> void:
+	canvas.draw_mesh(shadow_mesh(), null, Transform2D(0, Vector2.ONE * width, 0, center), Color(0.025, 0.02, 0.04, opacity * 0.3))
 
 
 static func telegraph(canvas: CanvasItem, actor: Dictionary, detail: float) -> void:

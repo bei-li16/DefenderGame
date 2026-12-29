@@ -118,6 +118,7 @@ $metrics = foreach ($f in $frames) {
         windowConnections=$f.windowConnections
         entryMs=$f.entryMs; warmupMax=$f.warmupMax; fps=$f.fps; frames=$f.frames; frame95=$f.frame95; frame99=$f.frame99
         beforeIdle95=$f.beforeIdle95; prepare95=$f.prepare95; submit95=$f.submit95
+        beforeIdle99=$f.beforeIdle99; prepare99=$f.prepare99; submit99=$f.submit99; step99=$f.step99
         frameMax=$f.frameMax; over33=$f.over33; ticks=$f.ticks; step95=$f.step95; stepMax=$f.stepMax; drawCalls=$f.drawCalls
         enemies=$f.enemies; arrows=$f.peakArrows; boss=$f.boss; specials=$f.specials; fire=$f.casts.fire
         ice=$f.casts.ice; lightning=$f.casts.lightning; actionFrames=$f.actionFrames; action95=$f.action95; actionMax=$f.actionMax

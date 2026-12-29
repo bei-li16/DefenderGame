@@ -1,6 +1,6 @@
 # Windows / Godot 开发指南
 
-适用版本为 v1.9.1 Windows x64。性能数据见[验证记录](v1.9.1-validation.md)。
+适用版本为 v1.9.2 Windows x64。性能数据见[验证记录](combat-performance-validation.md)。
 
 分支：`windows-godot`
 
@@ -211,7 +211,7 @@ user://diagnostics/
 
 历史记录：9月27日动画本地预览快照为 `8f3488752fbd463c0a8b1e989e120d9abdc11362`，当时生成 `Builds/Windows/DefenderGame.exe` 和 `Builds/Aegis-of-Ember-creature-animation-Windows-x64.zip`。完整门禁、包资源、EXE图形与启动通过，历史证据见 `Builds/creature-review/verification.json`。已发布v1.7.1对应 `7bf7e38`，不含此动画增量；勿混用包名和验证结果。
 
-v1.9.1 的构建脚本输出 `Builds/Windows/DefenderGame.exe` 与 `Builds/Aegis-of-Ember-1.9.1-Windows-x64.zip`，并生成两项 SHA-256 校验值。发布时将 `docs/DefenderGame-design-architecture.pdf` 的摘要作为第三项加入 `SHA256SUMS.txt`，用下载文件名标识。在隔离副本中构建并试运行，避免覆盖已发布版本。EXE、ZIP 和本地清单不进 Git。
+v1.9.2 的构建脚本输出 `Builds/Windows/DefenderGame.exe` 与 `Builds/Aegis-of-Ember-1.9.2-Windows-x64.zip`，并生成两项 SHA-256 校验值。发布时将 `docs/DefenderGame-design-architecture.pdf` 的摘要作为第三项加入 `SHA256SUMS.txt`，用下载文件名标识。在隔离副本中构建并试运行，避免覆盖已发布版本。EXE、ZIP 和本地清单不进 Git。
 
 ### 隔离实测和清理
 
@@ -237,7 +237,9 @@ $out = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
 
 长跑脚本会复制所需工程文件，另行导出测试程序。请独占前台运行。每轮走四次菜单与战斗切换，统计进场和预热耗时、稳定帧时间、资源计数和进程内存。`metrics.csv` 记录分段汇总，`spikes.json` 记录超过 33.333 毫秒的帧及对应事件。三轮依次覆盖三位首领，持续施法场景使用强制补充的资源。正常成长和技能平衡另用通关脚本验证。Release 模板不提供静态内存计数时，查看进程私有内存、工作集和纹理内存，三者有重叠。
 
-六轮长测包含 24 段各 75 秒的战斗，合计 30 分钟，另计菜单和预热时间。每帧按 `frame_post_draw → process_frame → frame_pre_draw → frame_post_draw` 切分，三段 P95 分别记录在 `beforeIdle95`、`prepare95`、`submit95`。首段含限帧、调度与物理步，最后一段可能包含驱动等待。三者均为墙钟时间，各分位数不能直接相加。逻辑步 `step95` 单独计时。
+六轮长测包含 24 段各 75 秒的战斗，合计 30 分钟，另计菜单和预热时间。每帧按 `frame_post_draw → process_frame → frame_pre_draw → frame_post_draw` 切分，三段 P95 分别记录在 `beforeIdle95`、`prepare95`、`submit95`，P99 记录在 `beforeIdle99`、`prepare99`、`submit99`。首段含限帧、调度与物理步，最后一段可能包含驱动等待。三者均为墙钟时间，各分位数不能直接相加。会话更新另计 `step95` 和 `step99`。
+
+在隔离工程中运行 `tests/combat_integrity_acceptance.gd` 并追加 `-- --benchmark`，可复测密集齐射。第 10 关固定种子 8301，100 敌、幻影长弓、移动瞄准，三轮各 750 步，前 100 步只计事件。每轮输出单步耗时和事件摘要，并比对 v1.9.1 的命中次数、强力命中次数及事件顺序。该时间只覆盖战斗模型，不能当作整帧时间。详见[密集战斗、预载与首领提示验证](combat-performance-validation.md)。
 
 每次预热结束前，脚本通过弱引用确认上个场景已释放，离开战斗时还检查会话和战斗模型。`windowConnections` 统计窗口鼠标进入、离开及焦点进入、离开四种信号的连接总数，战斗时应比初始菜单多 4 条，返回后应恢复。独立的 `tests/long_soak.gd` 先为 108000 个计时值和 13 个内存检查点分配空间，再记录初始内存。该脚本模拟一小时的逻辑，用时与真实前台长测分开记录。
 

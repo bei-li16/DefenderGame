@@ -7,6 +7,7 @@ const ResearchCatalog = preload("res://src/core/rules/research_catalog.gd")
 
 const REQUIRED_UI_KEYS: Array[String] = [
 	"hud.haste_warning", "hud.aftershock_warning", "hud.defense_frozen",
+	"hud.echo_cancelled", "hud.cast_interrupted", "hud.cast_paused", "hud.nova_warning",
 	"stage.formation.vanguard", "stage.formation.airborne", "stage.formation.phalanx",
 	"stage.block_bonus", "status.veteran", "status.veteran_xp",
 	"research.prerequisite_jump", "research.compare", "bows.choose", "bows.unlocked_hint",
@@ -15,6 +16,8 @@ const REQUIRED_UI_KEYS: Array[String] = [
 	"guide.control.fire", "guide.control.ice", "guide.control.lightning", "guide.bosses.intro",
 	"guide.bosses.dragon", "guide.bosses.giant", "guide.bosses.matron",
 	"menu.tactics", "menu.tactics.fire", "menu.tactics.ice", "menu.tactics.lightning",
+	"menu.tactics.warlord", "menu.tactics.titan", "menu.tactics.titan_unbuilt", "menu.tactics.matron",
+	"menu.tactics.vanguard", "menu.tactics.airborne", "menu.tactics.phalanx",
 	"hud.tactical", "hud.cast_hint", "hud.cast_cancel",
 	"research.endless_growth", "research.endless_damage", "research.finite_growth", "research.defense_stats", "research.endless_short", "research.secondary_cap",
 	"stage.endless", "stage.previous_page", "stage.next_page", "stage.page_range", "stage.jump", "stage.jump_hint", "stage.endless_hint", "stage.plan_stats", "hud.wave_progress", "hud.spawn_window",

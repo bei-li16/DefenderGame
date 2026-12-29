@@ -94,6 +94,9 @@ func _check_states() -> void:
 		visuals.sync([enemy])
 		var actor: Dictionary = visuals.actors[11]
 		visuals.advance(0.1)
+		var walking := Motion.pose(actor)
+		var scratch := {}
+		_expect(is_same(Motion.pose(actor, scratch), scratch) and scratch == walking, id + " rendering reuses pose storage")
 		var original := JSON.stringify(enemy)
 		var clock := float(actor["clock"])
 		actor["enemy"]["freeze_ticks"] = 12
@@ -110,6 +113,7 @@ func _check_states() -> void:
 		_expect(Motion.pose(actor)["row"] == 1 and Motion.pose(actor)["frame"] == 2, id + " winds up before real damage")
 		visuals.event({"type": "wall_damage", "entity_id": 11, "source": "enemy"})
 		_expect(Motion.pose(actor)["frame"] == 3, id + " contact frame starts on damage event")
+		_expect(Motion.pose(actor, scratch).state == "attack" and walking.state == "walk", id + " rendering preserves earlier poses")
 		actor["enemy"]["attack_cooldown"] = 20
 		visuals.advance(0.15)
 		_expect(Motion.pose(actor)["frame"] >= 4, id + " authored follow-through")
@@ -211,6 +215,7 @@ func _check_gameplay() -> void:
 		await _capture(id + "-wall-special-720p")
 		viewport.size = Vector2i(1920, 1080)
 	await _check_phase_feedback()
+	await _check_interruption_feedback()
 	game.free()
 	viewport.free()
 
@@ -302,6 +307,96 @@ func _set_enemies(enemies: Array) -> void:
 	sample["enemies"] = enemies.duplicate(true)
 	game.call("_on_snapshot", sample)
 	game.get("_creatures").advance(0.18)
+
+
+func _check_interruption_feedback() -> void:
+	var hud: Control = game.get("_hud")
+	var title: Label = hud.get("_boss_name")
+	var panel: Control = hud.get("_boss_panel")
+	var timer: Label = hud.get("_defense_label")
+	var moat: Label = hud.get("_moat_label")
+	var original := str(app.get("settings").get("language", "zh_CN"))
+	var original_size := viewport.size
+	viewport.size = Vector2i(1280, 720)
+	for locale in ["zh_CN", "en_US"]:
+		app.get("settings")["language"] = locale
+		var boss := _enemy("frost_titan", 78)
+		boss["boss_phase"] = 2
+		boss["special_counter"] = int(boss["special_interval_ticks"]) - 12
+		sample["tick"] = 160
+		sample["defenses"] = {"lava_moat_level": 0, "magic_tower_level": 0}
+		_set_enemies([boss])
+		_expect(title.text.contains(app.call("text", "hud.nova_warning") % 0.4), locale + " no false threat to unbuilt defenses")
+		sample["enemies"] = [boss]
+		boss["freeze_ticks"] = 18
+		boss["stun_ticks"] = 18
+		sample["tick"] = 161
+		game.call("_on_snapshot", sample)
+		_expect(title.text.contains(app.call("text", "hud.cast_paused") % 0.6), locale + " ice pauses a charge without cancelling it")
+		await _capture(locale + "-cast-paused")
+		boss["freeze_ticks"] = 0
+		boss["stun_ticks"] = 0
+		sample["tick"] = 179
+		game.call("_on_snapshot", sample)
+		_expect(title.text.contains(app.call("text", "hud.nova_warning") % 0.4), locale + " thaw resumes at the old charge")
+		sample["defenses"] = {"lava_moat_level": 4, "magic_tower_level": 4, "freeze_remaining_ticks": 69}
+		boss["stun_ticks"] = 15
+		boss["special_counter"] = 0
+		sample["tick"] = 180
+		game.call("_on_snapshot", sample)
+		_expect(title.text.contains(app.call("text", "hud.cast_interrupted")), locale + " lightning reset confirms interruption")
+		_expect(timer.text == app.call("text", "hud.defense_frozen") % 2.3 and not moat.visible, locale + " ice remains in equipment row during interruption")
+		await _capture(locale + "-cast-interrupted")
+		_expect(panel.size.x <= 560 and title.get_theme_font("font").get_string_size(title.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x <= 560, locale + " interruption fits banner")
+		_expect((timer.get_parent() as Control).size.x <= 350, locale + " timer fits equipment row")
+		app.get("settings")["language"] = "en_US" if locale == "zh_CN" else "zh_CN"
+		hud.call("update_snapshot", sample)
+		_expect(title.text.contains(app.call("text", "hud.cast_interrupted")) and timer.text == app.call("text", "hud.defense_frozen") % 2.3, locale + " translating a live confirmation keeps both messages")
+		app.get("settings")["language"] = locale
+		sample["tick"] = 210
+		boss["stun_ticks"] = 0
+		game.call("_on_snapshot", sample)
+		_expect(title.text.contains(app.call("text", "hud.defense_frozen") % 2.3) and timer.text == "4" and moat.visible, locale + " confirmation expires and ice appears only once")
+		sample["defenses"]["lava_moat_level"] = 0
+		sample["defenses"]["freeze_remaining_ticks"] = 48
+		_set_enemies([_enemy("armored_guard", 79)])
+		_expect(not panel.visible and timer.text == app.call("text", "hud.defense_frozen") % 1.6, locale + " ice outlives its caster")
+		_expect(not hud.get("_moat_icon").visible and hud.get("_tower_icon").visible, locale + " only installed defenses marked frozen")
+		await _capture(locale + "-ice-after-boss")
+		sample["defenses"]["freeze_remaining_ticks"] = 0
+		game.call("_on_snapshot", sample)
+		_expect(timer.text == "4" and moat.visible and moat.text == "0", locale + " thaw restores both research levels")
+		boss = _enemy("storm_matron", 80)
+		boss["boss_phase"] = 2
+		boss["aftershock_ticks"] = 9
+		boss["special_counter"] = 21
+		_set_enemies([boss])
+		sample["enemies"] = [boss]
+		sample["tick"] = 211
+		boss["aftershock_ticks"] = 0
+		boss["stun_ticks"] = 12
+		boss["freeze_ticks"] = 12
+		game.call("_on_snapshot", sample)
+		_expect(title.text.contains(app.call("text", "hud.echo_cancelled")), locale + " freezing cancels pending echo")
+		await _capture(locale + "-echo-cancelled")
+		boss["entity_id"] = 81
+		game.call("_on_snapshot", sample)
+		var plain := title.text
+		_expect(plain == app.call("text", "enemy.storm_boss") + "  Ⅱ", locale + " ordinary control on a new entity has no confirmation")
+		boss["special_counter"] = 0
+		game.call("_on_snapshot", sample)
+		_expect(title.text == plain, locale + " resetting an unannounced cast never reports a stop")
+		boss.erase("entity_id")
+		boss["stun_ticks"] = 0
+		boss["freeze_ticks"] = 0
+		boss["aftershock_ticks"] = 5
+		hud.call("update_snapshot", sample)
+		boss["aftershock_ticks"] = 0
+		boss["stun_ticks"] = 10
+		hud.call("update_snapshot", sample)
+		_expect(title.text == plain, locale + " snapshots without identity do not infer interruptions")
+	app.get("settings")["language"] = original
+	viewport.size = original_size
 
 
 func _check_live_bosses() -> void:

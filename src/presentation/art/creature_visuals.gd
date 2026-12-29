@@ -5,11 +5,14 @@ const Art = preload("res://src/presentation/art/game_art.gd")
 const Motion = preload("res://src/presentation/art/creature_animation.gd")
 const Effects = preload("res://src/presentation/art/creature_effects.gd")
 const CORPSE_LIMIT := 48
+const SHADOW_BATCH_MIN := 8
 const EMPTY_TAGS := []
 var actors: Dictionary = {}
 var retired: Array[Dictionary] = []
 var _bosses: Array[Dictionary] = []
 var _generation := 0
+var _shadows: MultiMesh
+var _draw_pose: Dictionary = {}
 
 
 func has_boss() -> bool:
@@ -27,9 +30,12 @@ func sync(enemies: Array) -> void:
 			actors[id]["enemy"] = {"entity_id": id}
 		var actor: Dictionary = actors[id]
 		actor["generation"] = _generation
-		actor["from"] = actor["position"]
+		if actor["position"] == target:
+			actor["blend"] = 1.0
+		else:
+			actor["from"] = actor["position"]
+			actor["blend"] = 0.0
 		actor["target"] = target
-		actor["blend"] = 0.0
 		# Keep animation state writable and separate from the core. Reuse it
 		# across snapshots, including tags unless the source content changed.
 		var local: Dictionary = actor["enemy"]
@@ -42,6 +48,8 @@ func sync(enemies: Array) -> void:
 			actor["boss"] = tags.has("boss")
 			var art := str(actor["definition"]["art"])
 			var settings: Dictionary = Motion.SETTINGS[art]
+			actor["shadow_width"] = float(settings["size"]) * 0.28
+			actor["feet_offset"] = Vector2(0, float(settings["floor"]))
 			# Bat wings rise above the torso. Keep its bar tied to the body.
 			var height := 0.62 if art == "bat" else 0.85
 			actor["bar_offset"] = float(settings["floor"]) - float(settings["size"]) * height - 8.0
@@ -49,15 +57,15 @@ func sync(enemies: Array) -> void:
 			_bosses.append(actor)
 			local["boss_phase"] = enemy.get("boss_phase", 1)
 			local["aftershock_ticks"] = enemy.get("aftershock_ticks", 0)
+			local["special"] = enemy.get("special", "")
+			local["special_interval_ticks"] = enemy.get("special_interval_ticks", 0)
+			local["special_counter"] = enemy.get("special_counter", 0)
 		local["haste_ticks"] = enemy.get("haste_ticks", 0)
 		local["x_milli"] = enemy.x_milli
 		local["y_milli"] = enemy.y_milli
 		local["attack_x_milli"] = enemy.get("attack_x_milli", 350000)
 		local["attack_interval_ticks"] = enemy.get("attack_interval_ticks", 25)
 		local["attack_cooldown"] = enemy.get("attack_cooldown", 25)
-		local["special"] = enemy.get("special", "")
-		local["special_interval_ticks"] = enemy.get("special_interval_ticks", 0)
-		local["special_counter"] = enemy.get("special_counter", 0)
 		local["freeze_ticks"] = enemy.get("freeze_ticks", 0)
 		local["stun_ticks"] = enemy.get("stun_ticks", 0)
 		local["slow_ticks"] = enemy.get("slow_ticks", 0)
@@ -140,11 +148,39 @@ func draw_ground(canvas: CanvasItem, detail: float) -> void:
 		Effects.telegraph(canvas, actor, detail)
 
 
-func draw_enemy(canvas: CanvasItem, enemy: Dictionary) -> Vector2:
+func draw_shadows(canvas: CanvasItem) -> bool:
+	# Crowds share one ground layer. The animation and health passes still
+	# use depth order. Keep corpses, bosses and small groups on their own path.
+	var count := actors.size() - _bosses.size()
+	if count < SHADOW_BATCH_MIN:
+		return false
+	if _shadows == null:
+		_shadows = MultiMesh.new()
+		_shadows.transform_format = MultiMesh.TRANSFORM_2D
+		_shadows.use_colors = true
+		_shadows.mesh = Effects.shadow_mesh()
+	if count > _shadows.instance_count:
+		_shadows.instance_count = nearest_po2(count)
+	var index := 0
+	for id in actors:
+		var actor: Dictionary = actors[id]
+		if actor.boss or actor.get("dead", false):
+			continue
+		var feet: Vector2 = actor.position + actor.feet_offset
+		var width: float = actor.shadow_width
+		_shadows.set_instance_transform_2d(index, Transform2D(0, Vector2.ONE * width, 0, feet))
+		_shadows.set_instance_color(index, Color(0.025, 0.02, 0.04, minf(1.0, actor.age / 0.12) * 0.3))
+		index += 1
+	_shadows.visible_instance_count = index
+	canvas.draw_multimesh(_shadows, null)
+	return true
+
+
+func draw_enemy(canvas: CanvasItem, enemy: Dictionary, batched_shadows: bool = false) -> Vector2:
 	# The draw list and actor table are synced from the same snapshot.
 	var actor: Dictionary = actors[int(enemy["entity_id"])]
 	if not actor.get("dead", false):
-		_draw_actor(canvas, actor)
+		_draw_actor(canvas, actor, batched_shadows and not actor.boss)
 	return actor["position"]
 
 
@@ -153,12 +189,12 @@ func draw_retired(canvas: CanvasItem) -> void:
 		_draw_actor(canvas, actor)
 
 
-func _draw_actor(canvas: CanvasItem, actor: Dictionary) -> void:
+func _draw_actor(canvas: CanvasItem, actor: Dictionary, shadow_drawn: bool = false) -> void:
 	var enemy: Dictionary = actor["enemy"]
 	var definition: Dictionary = actor["definition"]
 	var art := str(definition["art"])
 	var center: Vector2 = Motion.visual_center(art, actor["position"]) if actor["boss"] else actor["position"]
-	var pose := Motion.pose(actor)
+	var pose := Motion.pose(actor, _draw_pose)
 	var tint: Color = definition.get("tint", Color.WHITE)
 	var alpha := minf(1.0, float(actor["age"]) / 0.12)
 	if actor.has("death"):
@@ -172,9 +208,9 @@ func _draw_actor(canvas: CanvasItem, actor: Dictionary) -> void:
 	if int(enemy.get("freeze_ticks", 0)) > 0 and not actor.has("death"):
 		tint = tint.lerp(Color(0.4, 0.8, 1.3), 0.55)
 	tint.a = alpha
-	var settings: Dictionary = Motion.SETTINGS[art]
-	var feet := center + Vector2(0, float(settings["floor"]))
-	Effects.shadow(canvas, feet, float(settings["size"]) * 0.28, alpha)
+	var feet: Vector2 = center + actor.feet_offset
+	if not shadow_drawn:
+		Effects.shadow(canvas, feet, actor.shadow_width, alpha)
 	# Animation advances at 7–14 fps. Reuse the local bounds and sheet
 	# selection while the same pose interpolates between physics ticks.
 	var index := int(pose.row) * Motion.COLUMNS + int(pose.frame)

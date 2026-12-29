@@ -23,6 +23,7 @@ func _run() -> void:
 	var rules := content.rules
 	if OS.get_cmdline_user_args().has("--benchmark"):
 		_benchmark(rules)
+		_benchmark_volley(rules)
 	else:
 		_event_order()
 		_skill_cache(rules)
@@ -31,6 +32,7 @@ func _run() -> void:
 		_first_contact(rules)
 		_band_equivalence(rules)
 		_grid_equivalence(rules)
+		_grid_extremes(rules)
 		_same_tick_knockback(rules)
 		_defense_order(rules)
 		_restart_bonuses(rules)
@@ -355,6 +357,38 @@ func _grid_equivalence(rules: Dictionary) -> void:
 	_check(contacts > 0, "Dense equivalence test did not hit any enemies")
 
 
+func _grid_extremes(rules: Dictionary) -> void:
+	# Compare a stationary bolt at a cell corner with targets whose centres
+	# are in different cells. Each circle touches at t=0, so ID breaks ties.
+	var model := _encounter(rules, 40)
+	for enemy in model.enemies:
+		enemy.y_milli = 950000
+	var x := 3 << Projectiles.CELL_SHIFT
+	var y := 3 * Projectiles.COLLISION_BAND_HEIGHT_MILLI
+	var radius := 1 << Projectiles.CELL_SHIFT
+	var offsets := [Vector2i(radius, 0), Vector2i(0, -radius), Vector2i(-radius, 0)]
+	var expected := []
+	for i in offsets.size():
+		var target := model.enemies[i]
+		target.merge({"x_milli": x + offsets[i].x, "y_milli": y + offsets[i].y,
+			"collision_radius_milli": radius - 1000, "hp": 100}, true)
+		expected.append(target.entity_id)
+	# This smaller target shares a bucket with a tangent but misses by one.
+	model.enemies[3].merge({"x_milli": x - radius, "y_milli": y,
+		"collision_radius_milli": radius - 1001}, true)
+	var bolt := _arrow()
+	bolt.merge({"x_milli": x, "y_milli": y, "vx_milli": 0, "damage": 1,
+		"pierce_remaining": 6}, true)
+	model.projectiles = [bolt]
+	_add_misses(model)
+	var events: Array[Dictionary] = []
+	Projectiles.update(model, events)
+	_check(bolt.hit_entity_ids == expected, "Dense grid lost a tangent contact or changed tie order")
+	_add_misses(model)
+	Projectiles.update(model, events)
+	_check(bolt.hit_entity_ids == expected and bolt.pierce_remaining == 3, "Stationary shot hit twice")
+
+
 func _defense_order(rules: Dictionary) -> void:
 	var model := _encounter(rules, 4)
 	model.defense_levels = {"lava_moat": 1, "magic_tower": 1}
@@ -650,3 +684,47 @@ func _benchmark(rules: Dictionary) -> void:
 			times.sort()
 			print("[BENCH] trial=%d %s us p50=%d p95=%d mean=%.1f hits=%d" % [
 				repeat + 1, name, times[249], times[474], float(times.reduce(func(a, b): return a + b)) / times.size(), hits])
+
+
+# Reproduce the sweeping aim used by the dense Release probe. Compare the
+# complete event stream, including ordering, separately from the step timer.
+func _benchmark_volley(rules: Dictionary) -> void:
+	var profile: Dictionary = root.get_node("GameApp").call("_default_profile")
+	profile.upgrades.merge({"agility": 6, "multiple_arrows": 9, "mana_capacity": 20, "magic_tower": 2, "lava_moat": 2}, true)
+	profile.current_weapon_id = "phantom_bow"
+	profile.unlocked_weapons.append("phantom_bow")
+	profile.highest_unlocked_stage = 10
+	var roster := ["fast_raider", "melee_basic", "armored_guard", "sky_harrier"]
+	for trial in 3:
+		var model := RunModel.new()
+		model.setup(rules, "stage_010", 8301, profile)
+		model.spawn_queue.clear()
+		model.stage.max_active_enemies = 100
+		for i in 100:
+			model.spawn_queue.append({"enemy_id": roster[i % 4], "tick": 1, "y_milli": 180000 + (i * 137 % 690) * 1000})
+		model.step([])
+		for i in model.enemies.size():
+			model.enemies[i].merge({"x_milli": 940000 + (i * 97 % 940) * 1000, "hp": 10000000, "max_hp": 10000000, "speed_milli_per_tick": 0}, true)
+		var samples: Array[int] = []
+		var all_events: Array[Dictionary] = []
+		var hits := 0
+		var powers := 0
+		for i in 750:
+			var inputs: Array[Dictionary] = [{"type": "aim", "x_milli": 1740000, "y_milli": 540000 + int(sin(model.tick * 0.11) * 250000)}]
+			if not model.fire_down:
+				inputs.append({"type": "fire_started"})
+			var start := Time.get_ticks_usec()
+			var events := model.step(inputs)
+			var elapsed := Time.get_ticks_usec() - start
+			if i >= 100:
+				samples.append(elapsed)
+			for event in events:
+				if event.type == "hit":
+					hits += 1
+					powers += int(event.power)
+			all_events.append_array(events)
+		samples.sort()
+		var digest := EventHasher.hash_events(all_events).left(12)
+		print("[VOLLEY] trial=%d step us p50=%d p95=%d hits=%d power=%d digest=%s" % [
+			trial + 1, samples[324], samples[616], hits, powers, digest])
+		_check(hits == 5331 and powers == 835 and digest == "41ca29cdba17", "Dense volley diverged from v1.9.1")

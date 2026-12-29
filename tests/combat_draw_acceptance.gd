@@ -4,6 +4,8 @@ extends SceneTree
 const Bolt = preload("res://src/presentation/art/bolt_visuals.gd")
 const Spell = preload("res://src/presentation/art/spell_visuals.gd")
 const Art = preload("res://src/presentation/art/game_art.gd")
+const Creatures = preload("res://src/presentation/art/creature_visuals.gd")
+const Effects = preload("res://src/presentation/art/creature_effects.gd")
 var failures: Array[String] = []
 var viewport: SubViewport
 var canvas: Node2D
@@ -11,6 +13,8 @@ var shared := Bolt.new()
 var reference := false
 var detail := 1.0
 var impacts: Array[Dictionary] = []
+var crowd := Creatures.new()
+var checking_shadows := false
 
 
 func _initialize() -> void:
@@ -38,6 +42,7 @@ func _run() -> void:
 		if game.get("_float_layouts").size() > 64:
 			failures.append("Unbounded damage layout cache")
 			break
+	_check_damage_positions(game)
 	game.free()
 	if not DisplayServer.get_name().contains("headless"):
 		await _check_pixels()
@@ -46,6 +51,33 @@ func _run() -> void:
 	app.get("audio").shutdown()
 	print("[COMBAT DRAW] failures=", failures.size(), " display=", DisplayServer.get_name())
 	quit(0 if failures.is_empty() else 1)
+
+
+func _check_damage_positions(game: Node) -> void:
+	# Compare the one-pass layout with the original row-by-row search.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 8301
+	var labels: Array[Dictionary] = game.get("floating_texts")
+	for i in 256:
+		labels.clear()
+		var position := Vector2(rng.randf_range(270, 1940), rng.randf_range(860, 960) if i % 2 else rng.randf_range(160, 860))
+		var expected := Vector2(clampf(position.x, 335, 1830), clampf(position.y - 38, 220, 875))
+		for j in i % 33:
+			labels.append({"x": expected.x + rng.randi_range(-105, 105), "y": expected.y + rng.randi_range(-65, 115), "age": (i % 33 - 1 - j) * 0.035})
+		for attempt in 4:
+			var overlaps := false
+			for item in labels:
+				if item.age < 0.93 and absf(item.x - expected.x) < 96 and absf(item.y - expected.y) < 27:
+					overlaps = true
+					break
+			if not overlaps:
+				break
+			expected.y += 29
+			if expected.y > 890:
+				expected.y = position.y - 88
+		if game.call("_damage_position", position) != expected:
+			failures.append("Damage label position changed at sample %d" % i)
+			break
 
 
 func _check_pixels() -> void:
@@ -82,7 +114,34 @@ func _check_pixels() -> void:
 					brightness += color.r + color.g + color.b
 			if brightness < 1.0 or error > brightness * 0.01:
 				failures.append("Wrong atlas region or pivot for %s, RGB error %s/%s" % [Spell.ELEMENTS[i], error, brightness])
+	await _check_shadows()
 	viewport.free()
+
+
+func _check_shadows() -> void:
+	checking_shadows = true
+	var enemies := []
+	for i in 18:
+		enemies.append({"entity_id": i + 1, "enemy_id": "melee_basic", "tags": [],
+			"x_milli": 60000 + (i % 6) * 102000, "y_milli": 24000 + (i / 6) * 105000})
+	# Grow and shrink the batch and return to the individual mesh path.
+	# Include a newly spawned row to check per-instance alpha.
+	for count in [8, 18, 9, 3]:
+		crowd.sync(enemies.slice(0, count))
+		crowd.advance(0.06)
+		reference = true
+		var expected := await _render()
+		reference = false
+		var actual := await _render()
+		var difference := 0.0
+		var shadow := 0.0
+		for y in range(0, 340, 2):
+			for x in range(0, 640, 2):
+				var value := expected.get_pixel(x, y).r
+				difference += absf(actual.get_pixel(x, y).r - value)
+				shadow += 1.0 - value
+		if shadow < 10 or difference > shadow * 0.03:
+			failures.append("Shadow mismatch at %d actors: %s/%s" % [count, difference, shadow])
 
 
 func _render() -> Image:
@@ -93,6 +152,18 @@ func _render() -> Image:
 
 
 func _draw_fixture() -> void:
+	if checking_shadows:
+		canvas.draw_rect(Rect2(0, 0, 640, 384), Color.WHITE)
+		if not reference:
+			var batched := crowd.draw_shadows(canvas)
+			if batched != (crowd.actors.size() >= Creatures.SHADOW_BATCH_MIN):
+				failures.append("Wrong shadow path")
+			if batched:
+				return
+		for id in crowd.actors:
+			var actor: Dictionary = crowd.actors[id]
+			Effects.shadow(canvas, actor.position + Vector2(0, 36), 140.0 * 0.28, minf(1.0, actor.age / 0.12))
+		return
 	canvas.draw_rect(Rect2(0, 0, 640, 384), Color.BLACK)
 	for effect in impacts:
 		var brush := Bolt.new() if reference else shared

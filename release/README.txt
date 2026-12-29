@@ -1,5 +1,5 @@
 AEGIS OF EMBER / 余烬守望
-Version 1.9.1-windows - Windows x86_64
+Version 1.9.2-windows - Windows x86_64
 
 An offline, single-player castle defense game. No account, server, payment,
 telemetry, or mandatory network connection is used.
@@ -17,7 +17,17 @@ Do not place an older DefenderGame.pck beside the new executable.
 升级前关闭游戏并备份 savedata，再将存档复制到新版本的解压目录。
 请勿将旧 DefenderGame.pck 放入新目录。此版本未进行数字签名。
 
-VERSION 1.9.1 / 本版更新（config15 / schema6）
+VERSION 1.9.2 / 本版更新（config15 / schema6）
+The menu suggests tactics for the next boss or enemy formation.
+The boss banner distinguishes a paused cast, an interrupt and a cancelled
+echo. If the boss falls while defenses are frozen, check the timer beside
+your weapon. Battle preloading, bolt collisions and crowd rendering have
+been optimized. Damage, fire rate and the save format are unchanged.
+主菜单按关卡给出首领或敌阵的应对建议。战斗横幅区分冰冻暂停、蓄力打断和
+余雷取消。首领离场后，城防设施的冰封倒计时仍会显示在装备栏。
+优化首关预载、密集齐射碰撞和群体阴影绘制。伤害、射速与存档格式保持不变。
+
+VERSION 1.9.1 / 更新记录（config15 / schema6）
 The menu spreads battle loading across frames and reuses UI icons.
 Compressed textures reduce memory use. Overlapping spells, bolt hits
 and damage numbers reuse drawing data. Bolts check nearby targets first in

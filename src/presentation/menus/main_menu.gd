@@ -49,6 +49,10 @@ const WEAPON_GLYPHS := {
 
 func _ready() -> void:
 	set_process(false)
+	# Let the gameplay scene parse while the first menu is being built. A
+	# quick Continue joins this request instead of opening the scene twice.
+	if not DisplayServer.get_name().contains("headless") and get_viewport() == get_tree().root:
+		GameApp.warm_gameplay_scene()
 	theme = UiTheme.create()
 	GameApp.audio.play_music("menu", float(GameApp.settings.get("music_volume", 0.65)))
 	GameApp.audio.set_ducked(false)
@@ -98,6 +102,7 @@ func _plan_warmup(stage: Dictionary) -> void:
 	for art in _warm_sheets:
 		_warm_keys.append("anim_" + art)
 	_warm_keys.append_array(Art.BATTLE_KEYS)
+	Art.update_warm_plan(_warm_keys)
 	_warm_step = 0
 	set_process(true)
 
@@ -108,11 +113,8 @@ func _process(_delta: float) -> void:
 	if _warm_step == 0:
 		_warm_step = 1
 		return
-	# Start scene and terrain requests separately from cold mesh generation.
-	# Never block this frame waiting for either request to complete.
 	var ready := GameApp.warm_gameplay_scene()
-	while not _warm_keys.is_empty() and Art.warm_texture(_warm_keys.front()):
-		_warm_keys.pop_front()
+	var textures_ready := Art.warm_next(_warm_keys)
 	if _warm_step == 1:
 		_warm_step += 1
 		return
@@ -123,7 +125,7 @@ func _process(_delta: float) -> void:
 		5: CreatureAnimation.layout("snail")
 	if _warm_step <= 5:
 		_warm_step += 1
-	elif ready and _warm_keys.is_empty():
+	elif ready and textures_ready:
 		set_process(false)
 
 
@@ -309,7 +311,7 @@ func _show_main_navigation() -> void:
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.pressed.connect(entry[1])
 		navigation.add_child(button)
-	stack.add_child(_tactics_tip())
+	stack.add_child(_tactics_tip(stage))
 	var quit_button := _button(GameApp.text("menu.quit"), 56)
 	quit_button.name = "QuitButton"
 	quit_button.pressed.connect(func() -> void: get_tree().quit())
@@ -317,7 +319,7 @@ func _show_main_navigation() -> void:
 	_fit_main_navigation()
 
 
-func _tactics_tip() -> VBoxContainer:
+func _tactics_tip(stage: Dictionary) -> VBoxContainer:
 	var tip := VBoxContainer.new()
 	tip.name = "TacticsTip"
 	tip.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -346,7 +348,22 @@ func _tactics_tip() -> VBoxContainer:
 		pair.add_child(effect)
 	var tactics := Label.new()
 	tactics.name = "MenuTactics"
-	tactics.text = GameApp.text("menu.tactics")
+	# Use the same plan as the enemy count and preloader. Boss counters
+	# take priority over a formation, and unknown plans keep the basic tip.
+	var key := "menu.tactics"
+	match str(stage.get("boss_id", "")):
+		"ember_warlord": key = "menu.tactics.warlord"
+		"frost_titan":
+			var rules: Dictionary = GameApp.content.rules
+			var defended := ResearchCatalog.level(rules, GameApp.profile, "lava_moat") > 0 or ResearchCatalog.level(rules, GameApp.profile, "magic_tower") > 0
+			key = "menu.tactics.titan" if defended else "menu.tactics.titan_unbuilt"
+		"storm_matron": key = "menu.tactics.matron"
+		_:
+			match str(stage.get("formation", "")):
+				"vanguard": key = "menu.tactics.vanguard"
+				"airborne": key = "menu.tactics.airborne"
+				"phalanx": key = "menu.tactics.phalanx"
+	tactics.text = GameApp.text(key)
 	tactics.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tactics.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tactics.add_theme_font_size_override("font_size", 18)

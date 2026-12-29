@@ -31,9 +31,21 @@ var _weapon_label: Label
 var _weapon_icon: TextureRect
 var _defense_label: Label
 var _moat_label: Label
+var _moat_icon: TextureRect
+var _tower_icon: TextureRect
 var _boss_panel: PanelContainer
 var _boss_bar: ProgressBar
 var _boss_name: Label
+# Track the last telegraph independently of translated labels. Snapshots
+# may be reused in place and a locale change must not erase a confirmed stop.
+var _boss_entity := 0
+var _boss_run := ""
+var _boss_kind := ""
+var _boss_tick := -1
+var _charging := false
+var _echo_pending := false
+var _interrupt_key := ""
+var _interrupt_until := 0
 var _tactical_label: Label
 var _cast_hint: Label
 var _last_cast_key := ""
@@ -129,12 +141,13 @@ func _build_status_cluster() -> void:
 	_weapon_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_weapon_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	equipment.add_child(_weapon_label)
-	var moat_icon := UiAssets.image("tower", 24)
-	moat_icon.texture = SpellIcons.texture("fire", 1)
-	equipment.add_child(moat_icon)
+	_moat_icon = UiAssets.image("tower", 24)
+	_moat_icon.texture = SpellIcons.texture("fire", 1)
+	equipment.add_child(_moat_icon)
 	_moat_label = _label("", 18, Color("d1c699"))
 	equipment.add_child(_moat_label)
-	equipment.add_child(UiAssets.image("tower", 26))
+	_tower_icon = UiAssets.image("tower", 26)
+	equipment.add_child(_tower_icon)
 	_defense_label = _label("", 18, Color("d1c699"))
 	equipment.add_child(_defense_label)
 
@@ -262,10 +275,10 @@ func update_snapshot(snapshot: Dictionary) -> void:
 		_cast_hint.add_theme_color_override("font_color", Color("ffe09a") if selected else Color("bfdceb"))
 	var rate := maxi(1, int(GameApp.content.rules.get("simulation_tick_rate", 30)))
 	_update_skill_buttons(snapshot, rate)
-	_update_boss_bar(snapshot)
+	_update_boss_bar(snapshot, rate)
 	_update_vitals(snapshot)
 	_update_progress(snapshot, rate)
-	_update_loadout(snapshot)
+	_update_loadout(snapshot, rate)
 
 
 # Cache only independent display values. Snapshots may be updated in place.
@@ -328,7 +341,7 @@ func _update_progress(snapshot: Dictionary, rate: int) -> void:
 		_tactical_label.text = GameApp.text("hud.tactical") % [enemies, elapsed / 60, elapsed % 60]
 
 
-func _update_loadout(snapshot: Dictionary) -> void:
+func _update_loadout(snapshot: Dictionary, rate: int) -> void:
 	var weapon_name := str(snapshot.get("weapon_name_key", "weapon.basic_bow"))
 	if _last_labels.get("weapon_name") != weapon_name:
 		_last_labels["weapon_name"] = weapon_name
@@ -340,12 +353,31 @@ func _update_loadout(snapshot: Dictionary) -> void:
 	var defenses: Dictionary = snapshot.get("defenses", EMPTY_DATA)
 	var moat := int(defenses.get("lava_moat_level", 0))
 	var tower := int(defenses.get("magic_tower_level", 0))
-	if _last_labels.get("moat") != moat or _last_labels.get("tower") != tower:
+	# The ice can outlive its caster. Keep its timer visible here if the
+	# banner is gone or is showing a more urgent cue, never in both places.
+	var ice := 0
+	var frozen := int(defenses.get("freeze_remaining_ticks", 0))
+	if frozen > 0 and (moat > 0 or tower > 0) and (not _boss_panel.visible or _last_labels.get("warning") != "hud.defense_frozen"):
+		ice = ceili(10.0 * frozen / rate)
+	var showing_ice := ice > 0
+	if _last_labels.get("moat") != moat or _last_labels.get("tower") != tower or _last_labels.get("ice_active") != showing_ice:
 		_last_labels["moat"] = moat
 		_last_labels["tower"] = tower
+		_last_labels["ice_active"] = showing_ice
+		_moat_icon.visible = not showing_ice or moat > 0
+		_tower_icon.visible = not showing_ice or tower > 0
+		_moat_label.visible = not showing_ice
+		_moat_icon.modulate = Color("9cdeff") if showing_ice else Color.WHITE
+		_tower_icon.modulate = _moat_icon.modulate
+		_defense_label.add_theme_color_override("font_color", Color("9cdeff") if showing_ice else Color("d1c699"))
 		_moat_label.text = str(moat)
-		_defense_label.text = str(tower)
+		if not showing_ice:
+			_defense_label.text = str(tower)
 		_defense_label.tooltip_text = "%s %d / %s %d" % [GameApp.text("hud.lava_moat"), moat, GameApp.text("hud.magic_tower"), tower]
+	if _last_labels.get("ice_tenths") != ice:
+		_last_labels["ice_tenths"] = ice
+		if showing_ice:
+			_defense_label.text = GameApp.text("hud.defense_frozen") % (ice / 10.0)
 
 
 func _update_skill_buttons(snapshot: Dictionary, rate: int) -> void:
@@ -381,39 +413,73 @@ func _skill_definition(skill_id: String) -> Dictionary:
 	return {}
 
 
-func _update_boss_bar(snapshot: Dictionary) -> void:
+func _update_boss_bar(snapshot: Dictionary, rate: int) -> void:
 	var boss: Dictionary = EMPTY_DATA
 	for enemy in snapshot.get("enemies", EMPTY_ITEMS):
 		if enemy.get("tags", EMPTY_ITEMS).has("boss"):
 			boss = enemy
 			break
 	_boss_panel.visible = not boss.is_empty()
-	if not boss.is_empty():
-		_boss_bar.max_value = int(boss.get("max_hp", 1))
-		_boss_bar.value = int(boss.get("hp", 0))
-		_refresh_boss_title(boss, snapshot.get("defenses", EMPTY_DATA))
+	if boss.is_empty():
+		if _boss_entity != 0:
+			_boss_entity = 0
+			_interrupt_key = ""
+		return
+	_boss_bar.max_value = int(boss.get("max_hp", 1))
+	_boss_bar.value = int(boss.get("hp", 0))
+	_refresh_boss_title(boss, snapshot, rate)
 
 
-func _refresh_boss_title(boss: Dictionary, defenses: Dictionary) -> void:
+func _refresh_boss_title(boss: Dictionary, snapshot: Dictionary, rate: int) -> void:
 	var name_key := str(boss.get("name_key", "enemy.boss"))
 	var phase := int(boss.get("boss_phase", 1))
-	var remaining := int(boss.get("special_interval_ticks", 0)) - int(boss.get("special_counter", 0))
-	var rate := maxi(1, int(GameApp.content.rules.get("simulation_tick_rate", 30)))
+	var counter := int(boss.get("special_counter", 0))
+	var remaining := int(boss.get("special_interval_ticks", 0)) - counter
+	var windup := remaining > 0 and remaining <= rate
 	var echo := int(boss.get("aftershock_ticks", 0))
+	var freeze := int(boss.get("freeze_ticks", 0))
+	var controlled := freeze > 0 or int(boss.get("stun_ticks", 0)) > 0
+	var entity := int(boss.get("entity_id", 0))
+	var tick := int(snapshot.get("tick", 0))
+	var run := str(snapshot.get("run_id", ""))
+	# A normal discharge also resets the counter. Only confirm a previous
+	# telegraph stopped by control on the same boss, never an ordinary stun.
+	var same_boss := entity > 0 and entity == _boss_entity and name_key == _boss_kind and run == _boss_run
+	var stopped_echo := _echo_pending and echo == 0 and boss.has("aftershock_ticks")
+	var stopped_cast := _charging and counter == 0 and boss.has("special_counter")
+	if not same_boss or tick < _boss_tick or tick > _boss_tick + 1:
+		_interrupt_key = ""
+	elif controlled and (stopped_echo or stopped_cast):
+		_interrupt_key = "hud.echo_cancelled" if stopped_echo else "hud.cast_interrupted"
+		_interrupt_until = tick + rate
+	elif tick >= _interrupt_until or echo > 0 or windup:
+		_interrupt_key = ""
+	_boss_entity = entity
+	_boss_kind = name_key
+	_boss_tick = tick
+	_boss_run = run
+	_charging = windup and counter > 0
+	_echo_pending = echo > 0
+	var defenses: Dictionary = snapshot.get("defenses", EMPTY_DATA)
 	var frozen := int(defenses.get("freeze_remaining_ticks", 0))
-	var warning_key := ""
-	if frozen > 0 and (int(defenses.get("lava_moat_level", 0)) > 0 or int(defenses.get("magic_tower_level", 0)) > 0):
+	var installed := int(defenses.get("lava_moat_level", 0)) > 0 or int(defenses.get("magic_tower_level", 0)) > 0
+	var warning_key := _interrupt_key
+	if not warning_key.is_empty():
+		remaining = 0
+	elif freeze > 0 and _charging:
+		remaining = freeze
+		warning_key = "hud.cast_paused"
+	elif not controlled and echo > 0:
+		remaining = echo
+		warning_key = "hud.aftershock_warning"
+	elif not controlled and windup:
+		match str(boss.get("special", "")):
+			"frost_nova": warning_key = "hud.freeze_warning" if installed else "hud.nova_warning"
+			"war_cry": warning_key = "hud.haste_warning" if phase == 2 else "hud.wall_warning"
+			_: warning_key = "hud.wall_warning"
+	elif frozen > 0 and installed:
 		remaining = frozen
 		warning_key = "hud.defense_frozen"
-	elif int(boss.get("stun_ticks", 0)) <= 0 and int(boss.get("freeze_ticks", 0)) <= 0:
-		if echo > 0:
-			remaining = echo
-			warning_key = "hud.aftershock_warning"
-		elif remaining > 0 and remaining <= rate:
-			match str(boss.get("special", "")):
-				"frost_nova": warning_key = "hud.freeze_warning"
-				"war_cry": warning_key = "hud.haste_warning" if phase == 2 else "hud.wall_warning"
-				_: warning_key = "hud.wall_warning"
 	var tenths := ceili(10.0 * remaining / rate) if not warning_key.is_empty() else 0
 	if _last_labels.get("boss") == name_key and _last_labels.get("phase") == phase and _last_labels.get("warning") == warning_key and _last_labels.get("tenths") == tenths:
 		return
@@ -423,9 +489,12 @@ func _refresh_boss_title(boss: Dictionary, defenses: Dictionary) -> void:
 	_last_labels["tenths"] = tenths
 	var title := GameApp.text(name_key) + ("  Ⅱ" if phase == 2 else "  Ⅰ")
 	var color := Color("ffad7d") if phase == 2 else Color("f3b1a0")
-	if tenths > 0:
+	if not _interrupt_key.is_empty():
+		title += "   ·   " + GameApp.text(_interrupt_key)
+		color = Color("94efc4")
+	elif tenths > 0:
 		title += "   ·   " + GameApp.text(warning_key) % (tenths / 10.0)
-		color = Color("9cdeff") if warning_key == "hud.defense_frozen" else Color("ffe08c")
+		color = Color("9cdeff") if warning_key == "hud.defense_frozen" or warning_key == "hud.cast_paused" else Color("ffe08c")
 	_boss_name.text = title
 	_boss_name.add_theme_color_override("font_color", color)
 

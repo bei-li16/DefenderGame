@@ -1,6 +1,6 @@
 # Windows / Godot 实施状态
 
-当前分支 `windows-godot` 为 v1.9.1-windows，沿用配置 15 和存档格式 6。菜单预载、密集齐射、绘制缓存、窗口信号回收和内存对照见 [v1.9.1 验证记录](v1.9.1-validation.md)。游戏机制和软件实现见[设计与架构 PDF](DefenderGame-design-architecture.pdf)。[v1.9.0 验证记录](v1.9.0-validation.md)和下文各节保留当时的测试条件与结果。
+当前分支 `windows-godot` 为 v1.9.2-windows，沿用配置 15 和存档格式 6。首关预载、百怪齐射、群体阴影、分关战术与首领提示见 [v1.9.2 验证记录](combat-performance-validation.md)。游戏机制和软件实现见[设计与架构 PDF](DefenderGame-design-architecture.pdf)。[v1.9.1](v1.9.1-validation.md)、[v1.9.0](v1.9.0-validation.md) 和下文各节保留当时的测试条件与结果。
 
 > 文档口径：§1～15 保留历史实施与原始验收证据；§16～19 记录后续修正、已发布版本、本地动画预览及文档同步。每条测试数字只对应其注明的源码与日期。
 

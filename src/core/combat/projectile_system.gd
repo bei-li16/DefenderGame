@@ -2,7 +2,8 @@ class_name DefenderProjectileSystem
 extends RefCounted
 
 # Swept collision. Split horizontal bands into cells for crowded volleys.
-# The index only lives for this step. All narrow tests read live positions.
+# Index each live centre once. Expand the query by the largest live radius,
+# then test actual radii and positions for exact time of first contact.
 
 const COLLISION_BAND_HEIGHT_MILLI := 120000
 const CELL_SHIFT := 18 # 262144 milli-units, about four typical arrow steps.
@@ -22,6 +23,7 @@ static func update(model, events: Array[Dictionary]) -> void:
 	# Collect the outer edges while indexing Y so these sweeps can skip all
 	# band lookups. Bounds only expand within this step, including knockback.
 	var enemy_bands := {}
+	var max_radius := 0
 	var leftmost := right
 	var rightmost := -100000
 	var enemies: Array[Dictionary] = model.enemies
@@ -34,13 +36,14 @@ static func update(model, events: Array[Dictionary]) -> void:
 		var enemy_y := int(enemy["y_milli"])
 		leftmost = mini(leftmost, enemy_x - enemy_radius)
 		rightmost = maxi(rightmost, enemy_x + enemy_radius)
-		if grid:
-			_index_target(enemy_bands, enemy, enemy_x, enemy_y, enemy_radius)
+		max_radius = maxi(max_radius, enemy_radius)
+		var band := band_index(enemy_y)
+		var key: Variant = Vector2i(enemy_x >> CELL_SHIFT, band) if grid else band
+		var bucket: Array = enemy_bands.get(key, NO_TARGETS)
+		if bucket.is_empty():
+			enemy_bands[key] = [enemy]
 		else:
-			for band in range(band_index(enemy_y - enemy_radius), band_index(enemy_y + enemy_radius) + 1):
-				if not enemy_bands.has(band):
-					enemy_bands[band] = []
-				enemy_bands[band].append(enemy)
+			bucket.append(enemy)
 	for projectile_index in range(projectiles.size() - 1, -1, -1):
 		var projectile := projectiles[projectile_index]
 		var previous_x := int(projectile["x_milli"])
@@ -56,9 +59,10 @@ static func update(model, events: Array[Dictionary]) -> void:
 		# Search the same sweep again only after a piercing hit. A fast bolt
 		# may completely cross several targets between two physics ticks.
 		while maxi(previous_x, x) + radius >= leftmost and mini(previous_x, x) - radius <= rightmost and not enemy_bands.is_empty():
-			var hit := first_hit(enemy_bands, previous_x, previous_y, x, y, radius, projectile.get("hit_entity_ids", NO_TARGETS), grid)
+			var hit := first_hit(enemy_bands, previous_x, previous_y, x, y, radius, projectile.get("hit_entity_ids", NO_TARGETS), grid, max_radius)
 			if hit.is_empty():
 				break
+			var old_column := int(hit.enemy.x_milli) >> CELL_SHIFT if grid and projectile["power"] else 0
 			_apply_hit(model, hit, projectile, events)
 			if projectile["power"]:
 				var moved: Dictionary = hit.enemy
@@ -66,10 +70,13 @@ static func update(model, events: Array[Dictionary]) -> void:
 				var moved_radius := int(moved["collision_radius_milli"])
 				leftmost = mini(leftmost, moved_x - moved_radius)
 				rightmost = maxi(rightmost, moved_x + moved_radius)
-				if grid:
-					# A later shot this tick may only cross the new cell. Old
-					# entries are harmless because first_hit checks live X.
-					_index_target(enemy_bands, moved, moved_x, int(moved["y_milli"]), moved_radius, true)
+				var new_column := moved_x >> CELL_SHIFT
+				if grid and old_column != new_column:
+					# Knockback changes X only. A later bolt in this step must
+					# find the moved centre once, even after crossing many cells.
+					var band := band_index(int(moved["y_milli"]))
+					enemy_bands[Vector2i(old_column, band)].erase(moved)
+					enemy_bands.get_or_add(Vector2i(new_column, band), []).append(moved)
 			var remaining := int(projectile.get("pierce_remaining", 0))
 			if remaining <= 0:
 				expired = true
@@ -153,29 +160,17 @@ static func apply_poison(model, enemy: Dictionary, projectile: Dictionary, event
 		model._emit(events, "status", {"status": "poison", "entity_id": enemy["entity_id"], "duration_ticks": duration})
 
 
-static func _index_target(bands: Dictionary, enemy: Dictionary, x: int, y: int, radius: int, moved: bool = false) -> void:
-	var first := (x - radius) >> CELL_SHIFT
-	var last := (x + radius) >> CELL_SHIFT
-	for band in range(band_index(y - radius), band_index(y + radius) + 1):
-		for column in range(first, last + 1):
-			var cell := Vector2i(column, band)
-			if not bands.has(cell):
-				bands[cell] = []
-			if not moved or not bands[cell].has(enemy):
-				bands[cell].append(enemy)
-
-
-static func first_hit(bands: Dictionary, ax: int, ay: int, bx: int, by: int, radius: int, hit_ids: Array, grid: bool = false) -> Dictionary:
+static func first_hit(bands: Dictionary, ax: int, ay: int, bx: int, by: int, radius: int, hit_ids: Array, grid: bool, max_radius: int) -> Dictionary:
 	var nearest: Dictionary = NO_HIT
 	var best_t := 2.0
 	var top := mini(ay, by) - radius
 	var bottom := maxi(ay, by) + radius
-	var minimum_band := band_index(top)
-	var maximum_band := band_index(bottom)
+	var minimum_band := band_index(top - max_radius)
+	var maximum_band := band_index(bottom + max_radius)
 	var left := mini(ax, bx)
 	var right := maxi(ax, bx)
-	var first := (left - radius) >> CELL_SHIFT if grid else 0
-	var last := (right + radius) >> CELL_SHIFT if grid else 0
+	var first := (left - radius - max_radius) >> CELL_SHIFT if grid else 0
+	var last := (right + radius + max_radius) >> CELL_SHIFT if grid else 0
 	for band in range(minimum_band, maximum_band + 1):
 		for column in range(first, last + 1):
 			var candidates: Array = bands.get(Vector2i(column, band) if grid else band, NO_TARGETS)
@@ -187,11 +182,6 @@ static func first_hit(bands: Dictionary, ax: int, ay: int, bx: int, by: int, rad
 					continue
 				var y := int(enemy["y_milli"])
 				if y + enemy_radius < top or y - enemy_radius > bottom:
-					continue
-				# Test a large target once, in its first overlapping cell.
-				if band != minimum_band and y - enemy_radius < band * COLLISION_BAND_HEIGHT_MILLI:
-					continue
-				if column != first and x - enemy_radius < (column << CELL_SHIFT):
 					continue
 				if int(enemy["hp"]) <= 0 or hit_ids.has(int(enemy["entity_id"])):
 					continue

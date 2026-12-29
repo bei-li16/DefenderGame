@@ -260,6 +260,8 @@ func _window(kind: String, requested: int, seconds: float) -> void:
 		"duration": (now - start) / 1e6, "fps": frames.size() * 1e6 / (now - start), "frames": frames.size(),
 		"frame95": _ms(frames, 0.95), "frame99": _ms(frames, 0.99), "frameMax": _ms(frames, 1.0), "over33": slow,
 		"beforeIdle95": _ms(before_idle, 0.95), "prepare95": _ms(prepare, 0.95), "submit95": _ms(submit, 0.95),
+		"beforeIdle99": _ms(before_idle, 0.99), "prepare99": _ms(prepare, 0.99), "submit99": _ms(submit, 0.99),
+		"step99": _ms(steps, 0.99),
 		"ticks": steps.size(), "step95": _ms(steps, 0.95), "stepMax": _ms(steps, 1.0), "drawCalls": float(calls) / frames.size(),
 		"peakArrows": peak_arrows, "enemies": session._model.enemies.size() if session else 0, "casts": casts,
 		"boss": BOSSES[cycle % 3] if phase == "boss" else "", "specials": special_count,

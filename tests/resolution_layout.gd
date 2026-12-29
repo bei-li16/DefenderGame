@@ -112,7 +112,7 @@ func _check_window_scale(app: Node, gameplay_scene: PackedScene, menu_scene: Pac
 				var overflow: Array[String] = []
 				_collect_out_of_bounds(menu, root.get_visible_rect(), overflow)
 				_expect(overflow.is_empty(), "%s %s" % [label, overflow])
-				_expect(text.text == app.call("text", "menu.tactics") and text.is_visible_in_tree() and tip.get_global_rect().encloses(text.get_global_rect()), label + " fits tactics")
+				_expect(text.text == app.call("text", "menu.tactics.warlord") and text.is_visible_in_tree() and tip.get_global_rect().encloses(text.get_global_rect()), label + " fits tactics")
 				_expect(grid.get_global_rect().end.y <= tip.global_position.y and tip.get_global_rect().end.y <= exit_button.global_position.y, label + " separates tactics from buttons")
 	menu.call("_show_tutorial")
 	_expect(menu.find_child("TacticsTip", true, false) == null, "tactics only appear on the home page")
@@ -171,6 +171,23 @@ func _check_scene(scene: PackedScene, scene_name: String, viewport_size: Vector2
 							_check_current_view(instance, scene_name + "-attack-" + str(definition["id"]), viewport_size)
 		var app := root.get_node("GameApp")
 		var previous_frontier := int(app.get("profile")["highest_unlocked_stage"])
+		var upgrades: Dictionary = app.get("profile")["upgrades"]
+		var previous_upgrades := upgrades.duplicate()
+		upgrades.lava_moat = 0
+		upgrades.magic_tower = 0
+		var tactics := {1: "", 20: ".titan_unbuilt", 30: ".matron", 31: ".vanguard", 34: ".airborne", 37: ".phalanx", 40: ".warlord", 50: ".titan"}
+		for frontier in tactics:
+			if frontier == 50:
+				upgrades.magic_tower = 1
+			app.get("profile")["highest_unlocked_stage"] = frontier
+			instance.call("_show_main_navigation")
+			await process_frame
+			await process_frame
+			var tip := instance.find_child("MenuTactics", true, false) as Label
+			var key: String = "menu.tactics" + tactics[frontier]
+			_expect(tip.text == app.call("text", key) and tip.text != key and tip.get_minimum_size().y <= tip.size.y, scene_name + " tactic for stage " + str(frontier))
+			_check_current_view(instance, scene_name + "-tactics-" + str(frontier), viewport_size)
+		app.get("profile")["upgrades"] = previous_upgrades
 		for frontier in [59, 1000001]:
 			app.get("profile")["highest_unlocked_stage"] = frontier
 			instance.call("_show_stage_select")

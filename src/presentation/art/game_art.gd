@@ -38,57 +38,80 @@ static var _textures: Dictionary = {}
 static var _regions: Dictionary = {}
 static var _quads: Dictionary = {}
 static var _region_quads: Dictionary = {}
-static var _pending_key := ""
-static var _pending_path := ""
+const MAX_WARM_REQUESTS := 2
+# Key -> still wanted. Godot requires every accepted threaded load to be
+# collected, even if the player switched save slots while it was in flight.
+static var _pending: Dictionary[String, bool] = {}
 
 
-# One outstanding request at a time keeps disk and upload work spread across
-# menu frames. The main thread is the sole owner of the registry.
-static func warm_texture(key: String) -> bool:
-	if not _pending_key.is_empty():
-		if ResourceLoader.load_threaded_get_status(_pending_path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-			return false
-		finish_warmup()
+static func _path(key: String) -> String:
+	return "res://Gamematerials/%s.png" % FILES[key]
+
+
+static func warm_texture(key: String) -> void:
 	if _textures.has(key):
-		return true
-	var path := "res://Gamematerials/%s.png" % FILES[key]
-	if ResourceLoader.load_threaded_request(path, "Texture2D") == OK:
-		_pending_key = key
-		_pending_path = path
-		return false
-	# A failed speculative request must not prevent a normal synchronous load.
-	return true
+		return
+	if _pending.has(key):
+		_pending[key] = true
+	elif _pending.size() < MAX_WARM_REQUESTS and ResourceLoader.load_threaded_request(_path(key), "Texture2D") == OK:
+		_pending[key] = true
+
+
+static func update_warm_plan(keys: Array[String]) -> void:
+	# Switching A -> B -> A can happen before either read completes. Reuse
+	# the first request even if Continue is clicked before the next poll.
+	for key in _pending:
+		_pending[key] = keys.has(key)
+
+
+static func warm_next(keys: Array[String]) -> bool:
+	# Overlap reads, but start at most one new texture per menu frame. All
+	# registry mutations stay on the main thread. Never wait inside a poll.
+	for key in _pending.keys():
+		if ResourceLoader.load_threaded_get_status(_path(key)) != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			_finish_request(key)
+	while not keys.is_empty() and _pending.size() < MAX_WARM_REQUESTS:
+		var key: String = keys.pop_front()
+		if _textures.has(key):
+			continue
+		var existing := _pending.has(key)
+		warm_texture(key)
+		if not existing:
+			break
+	return keys.is_empty() and _pending.is_empty()
 
 
 static func finish_warmup() -> void:
-	# Every successful threaded request needs a matching get, even if the
-	# menu closes before the next poll. Keep the result for immediate play.
-	if not _pending_key.is_empty():
-		texture(_pending_key)
+	for key in _pending.keys():
+		_finish_request(key)
 
 
-static func _finish_request() -> Texture2D:
-	var resource := ResourceLoader.load_threaded_get(_pending_path) as Texture2D
-	_pending_key = ""
-	_pending_path = ""
-	return resource
+static func _finish_request(key: String) -> void:
+	var resource := ResourceLoader.load_threaded_get(_path(key)) as Texture2D
+	if _pending[key] and resource != null:
+		_textures[key] = resource
+	_pending.erase(key)
 
 
 static func texture(key: String) -> Texture2D:
-	if key == _pending_key and not key.is_empty():
-		var resource := _finish_request()
-		if resource != null:
-			_textures[key] = resource
+	var cached: Texture2D = _textures.get(key)
+	if cached != null:
+		return cached
+	if _pending.has(key):
+		_pending[key] = true
+		_finish_request(key)
 	if not _textures.has(key):
 		if not FILES.has(key):
 			return null
-		_textures[key] = load("res://Gamematerials/%s.png" % FILES[key]) as Texture2D
+		# A failed speculative request must not prevent an on-demand load.
+		_textures[key] = load(_path(key)) as Texture2D
 	return _textures[key]
 
 
 static func release_texture(key: String) -> void:
-	if key == _pending_key and not key.is_empty():
-		_finish_request()
+	if _pending.has(key):
+		# Discard on completion without blocking a new menu or slot preview.
+		_pending[key] = false
 	if _regions.has(key):
 		for atlas in _regions[key].values():
 			_region_quads.erase(atlas)

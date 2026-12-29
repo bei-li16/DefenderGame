@@ -31,6 +31,7 @@ func _run() -> void:
 	if failures.is_empty():
 		_check_small_icons((current_scene as Control).theme)
 		await _check_stage_plans()
+		_check_changed_plan()
 	for error in failures:
 		push_error(error)
 	print("[ENTRY] failures=", failures.size())
@@ -64,7 +65,7 @@ func _enter(number: int, immediate: bool) -> void:
 	var over_33 := 0
 	while menu.is_processing() and previous - shown < 10000000:
 		var step := int(menu.get("_warm_step"))
-		var pending := Art._pending_key
+		var pending := ",".join(Art._pending.keys())
 		await RenderingServer.frame_post_draw
 		var now := Time.get_ticks_usec()
 		menu_frames += 1
@@ -74,14 +75,20 @@ func _enter(number: int, immediate: bool) -> void:
 			menu_peak = now - previous
 			peak_frame = menu_frames
 			peak_step = step
-			peak_texture = pending + "->" + Art._pending_key
+			peak_texture = pending + "->" + ",".join(Art._pending.keys())
 		previous = now
-		if immediate and not Art._pending_key.is_empty():
+		if Art._pending.size() > Art.MAX_WARM_REQUESTS:
+			failures.append("More threaded requests than available slots")
+		if immediate and not Art._pending.is_empty():
 			break
-	if immediate and Art._pending_key.is_empty():
+	if immediate and Art._pending.is_empty():
 		failures.append("Immediate entry did not exercise an in-flight request")
-	if not immediate and (menu.is_processing() or not Art._pending_key.is_empty() or app.get("_gameplay_scene") == null):
+	if not immediate and (menu.is_processing() or not Art._pending.is_empty() or app.get("_gameplay_scene") == null):
 		failures.append("Menu did not finish warming the battle")
+	if not immediate:
+		for key in Art.BATTLE_KEYS:
+			if not Art._textures.has(key):
+				failures.append("Missing common texture after warmup: " + key)
 	if app.profile != before:
 		failures.append("Speculative loading mutated player progress")
 	var warm_ms := (previous - shown) / 1000.0
@@ -97,7 +104,7 @@ func _enter(number: int, immediate: bool) -> void:
 	var battle := current_scene
 	var session := battle.get_node("GameSession") as DefenderGameSession
 	var floor_key := "battle" if number == 1 else "lava"
-	if not Art._textures.has(floor_key) or not Art._pending_key.is_empty():
+	if not Art._textures.has(floor_key) or not Art._pending.is_empty():
 		failures.append("Terrain request unresolved after scene change")
 	if Art._textures.has("menu") or backdrop.get_ref() != null:
 		failures.append("Battle retained the menu backdrop")
@@ -203,9 +210,45 @@ func _check_stage_plans() -> void:
 		for group in stage["groups"]:
 			ids.append(group["enemy_id"])
 		var expected := Motion.stage_sheets(ids)
-		if menu.is_processing() or not Art._pending_key.is_empty() or menu.get("_warm_sheets") != expected:
+		if menu.is_processing() or not Art._pending.is_empty() or menu.get("_warm_sheets") != expected:
 			failures.append("Menu did not finish the expected stage plan: %d" % number)
 		for art in Motion.SETTINGS:
 			if Art._textures.has("anim_" + art) != expected.has(art):
 				failures.append("Wrong sheet residency at stage %d: %s" % [number, art])
 	print("[CACHE] stage_plans=", samples.size(), " final_textures=", Art._textures.size())
+
+
+func _check_changed_plan() -> void:
+	# Replan before either request can be polled. Stage 1 uses neither a
+	# moat nor a dragon. A late completion must not put them back in cache.
+	Art.warm_texture("lava")
+	Art.warm_texture("anim_dragon")
+	Art.warm_texture("anim_matron")
+	if Art._pending.size() != 2 or Art._pending.has("anim_matron"):
+		failures.append("Prefetch did not retain exactly two bounded requests")
+	current_scene.call("_show_main_navigation")
+	if Art._pending.size() != 2:
+		failures.append("Switching stage plans blocked on an obsolete texture")
+	Art.finish_warmup()
+	if not Art._pending.is_empty() or Art._textures.has("lava") or Art._textures.has("anim_dragon"):
+		failures.append("An obsolete terrain or sheet survived a changed plan")
+	# Restore the previous loadout before polling the outstanding request.
+	Art.warm_texture("lava")
+	current_scene.call("_show_main_navigation")
+	if Art._pending.get("lava", true):
+		failures.append("A dry map kept a pending lava request")
+	app.profile.upgrades.lava_moat = 1
+	current_scene.call("_show_main_navigation")
+	Art.finish_warmup()
+	if not Art._textures.has("lava"):
+		failures.append("Switching back discarded an in-flight texture")
+	app.profile.upgrades.lava_moat = 0
+	current_scene.call("_show_main_navigation")
+	# The player can still request a previously dropped asset on demand.
+	Art.warm_texture("anim_dragon")
+	Art.release_texture("anim_dragon")
+	var dragon := Art.texture("anim_dragon")
+	if dragon == null or not Art._pending.is_empty() or Art._textures.get("anim_dragon") != dragon:
+		failures.append("On-demand access did not join a discarded request")
+	Art.release_texture("anim_dragon")
+	print("[CACHE] changed_plan=1 pending=", Art._pending.size())
