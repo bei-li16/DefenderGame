@@ -43,7 +43,7 @@ $presetPath = Join-Path $repository 'export_presets.cfg'
 $presetReady = Test-Path -LiteralPath $presetPath -PathType Leaf
 if ($presetReady) {
     $presetText = Get-Content -Raw -LiteralPath $presetPath
-    $presetReady = $presetText -match '(?m)^name="Windows Desktop"$' -and $presetText -match '(?m)^binary_format/embed_pck=true$'
+    $presetReady = $presetText -match '(?m)^name="Windows Desktop"\r?$' -and $presetText -match '(?m)^binary_format/embed_pck=true\r?$'
 }
 Add-ReadinessCheck 'windows_export_preset' $presetReady 'preset=Windows Desktop; self-contained EXE with embedded PCK'
 
