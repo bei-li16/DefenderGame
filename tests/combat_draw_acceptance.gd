@@ -21,14 +21,20 @@ func _run() -> void:
 	var app := root.get_node("GameApp")
 	app.set_process(false)
 	var game := (load("res://scenes/gameplay.tscn") as PackedScene).instantiate()
-	var entry := {"text": "-51", "font_size": 21}
+	var entry := {"text": "-51", "font_size": 20}
 	var line: TextLine = game.call("_float_layout", entry)
 	if line != game.call("_float_layout", entry.duplicate()):
 		failures.append("Identical damage labels should share shaping")
-	if line == game.call("_float_layout", {"text": "-51", "font_size": 25}):
+	if line == game.call("_float_layout", {"text": "-51", "font_size": 26}):
 		failures.append("A heavier label reused a smaller font")
+	for amount in 62:
+		game.call("_float_layout", {"text": "+%d" % amount, "font_size": 20})
+	var newest: TextLine = game.call("_float_layout", {"text": "+61", "font_size": 20})
+	game.call("_float_layout", {"text": "+62", "font_size": 20})
+	if game.get("_float_layouts").size() != 64 or newest != game.call("_float_layout", {"text": "+61", "font_size": 20}) or line == game.call("_float_layout", entry):
+		failures.append("A cache miss should evict only the oldest layout")
 	for amount in 500:
-		game.call("_float_layout", {"text": "-%d" % amount, "font_size": 21})
+		game.call("_float_layout", {"text": "-%d" % amount, "font_size": 20})
 		if game.get("_float_layouts").size() > 64:
 			failures.append("Unbounded damage layout cache")
 			break

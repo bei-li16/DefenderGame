@@ -51,6 +51,8 @@ var snapshot: Dictionary = {}
 var effects: Array[Dictionary] = []
 var floating_texts: Array[Dictionary] = []
 var _float_layouts: Dictionary[String, TextLine] = {}
+var _layout_keys: Array[String] = []
+var _oldest_layout := 0
 var _hud: GameplayHud
 var _pause_overlay: Control
 var _settings_overlay: Control
@@ -90,6 +92,37 @@ var _draw_order := PackedInt64Array()
 var _last_known_positions: Dictionary = {}
 
 
+func _enter_tree() -> void:
+	# The window outlives each battle. Limit its signal handlers to the
+	# lifetime of the live scene, including the gap before deferred free.
+	var window := get_window()
+	window.mouse_entered.connect(_on_pointer_entered)
+	window.mouse_exited.connect(_on_pointer_exited)
+	window.focus_exited.connect(_on_window_focus_exited)
+	window.focus_entered.connect(_on_pointer_entered)
+
+
+func _on_pointer_entered() -> void:
+	_pointer_inside_window = true
+
+
+func _on_pointer_exited() -> void:
+	_pointer_inside_window = false
+	if _cast_dragging:
+		_cancel_cast_drag()
+	if _auto_fire_enabled():
+		_apply_fire_edge(false)
+	elif session != null and not get_tree().paused:
+		session.queue_command({"type": "fire_stopped"})
+	_sync_pointer_cursor()
+
+
+func _on_window_focus_exited() -> void:
+	_pointer_inside_window = false
+	_sync_pointer_cursor()
+	_on_focus_lost()
+
+
 func _ready() -> void:
 	if get_viewport() == get_tree().root:
 		# Only the menu draws this full-size plate. SubViewport previews can
@@ -97,25 +130,6 @@ func _ready() -> void:
 		Art.release_texture("menu")
 		GameApp.set_battlefield_visible(true)
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	get_window().mouse_entered.connect(func() -> void: _pointer_inside_window = true)
-	get_window().mouse_exited.connect(func() -> void:
-		if not is_inside_tree():
-			return
-		_pointer_inside_window = false
-		if _cast_dragging:
-			_cancel_cast_drag()
-		if _auto_fire_enabled():
-			_apply_fire_edge(false)
-		elif session != null and not get_tree().paused:
-			session.queue_command({"type": "fire_stopped"})
-		_sync_pointer_cursor()
-	)
-	get_window().focus_exited.connect(func() -> void:
-		_pointer_inside_window = false
-		_sync_pointer_cursor()
-		_on_focus_lost()
-	)
-	get_window().focus_entered.connect(func() -> void: _pointer_inside_window = true)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	for key in Art.BATTLE_KEYS:
 		Art.texture(key)
@@ -395,9 +409,11 @@ func _on_events(events_value: Array) -> void:
 				_append_effect({"kind": "spell", "element": event.get("element", ""), "tier": event.get("tier", 1), "radius": float(event.get("radius_milli", 0)) / 1000.0, "splash_radius": float(event.get("splash_radius_milli", 0)) / 1000.0, "hits": event.get("hits", []), "position": position, "age": 0.0, "duration": SpellVisuals.duration(str(event.get("element", "")))})
 			"hit":
 				var target_id := int(event.get("entity_id", 0))
-				var hit_position := _entity_position(target_id)
+				var hit_position: Vector2
 				if event.has("x_milli") and event.has("y_milli"):
 					hit_position = Vector2(event.x_milli, event.y_milli) / 1000.0
+				else:
+					hit_position = _entity_position(target_id)
 				var flags := int(event.get("fatal", false)) + 2 * int(event.get("power", false))
 				impact_flags[target_id] = int(impact_flags.get(target_id, 0)) | flags
 				var victim: Dictionary = _creatures.actors.get(target_id, {})
@@ -916,8 +932,11 @@ func _damage_float(target_id: int, source: String, amount: int, flags: int) -> v
 		var point := Vector2(clampf(position.x, 335, 1830), clampf(position.y - 38, 220, 875))
 		for attempt in range(4):
 			var overlaps := false
-			for item in floating_texts:
-				if float(item.age) < 0.93 and absf(float(item.x) - point.x) < 96 and absf(float(item.y) - point.y) < 27:
+			for index in range(floating_texts.size() - 1, -1, -1):
+				var item := floating_texts[index]
+				if float(item.age) >= 0.93:
+					break
+				if absf(float(item.x) - point.x) < 96 and absf(float(item.y) - point.y) < 27:
 					overlaps = true
 					break
 			if not overlaps:
@@ -933,7 +952,8 @@ func _damage_float(target_id: int, source: String, amount: int, flags: int) -> v
 	entry.text = "%s-%s" % [prefix, entry.amount]
 	entry.erase("line")
 	entry.color = Color("ffae60") if entry.flags & 2 else (Color("ffe17f") if entry.flags & 1 else _damage_color(source))
-	entry.font_size = 25 if entry.flags else 21
+	# Reuse the briefing and alert glyph sizes for ordinary and heavy hits.
+	entry.font_size = 26 if entry.flags else 20
 
 
 func _append_float(entry: Dictionary) -> void:
@@ -953,8 +973,14 @@ func _float_layout(entry: Dictionary) -> TextLine:
 		line.width = 140
 		line.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		line.add_string(entry.text, ThemeDB.fallback_font, entry.font_size)
-		if _float_layouts.size() >= FLOAT_LAYOUT_LIMIT:
-			_float_layouts.clear()
+		# A new damage value should evict one layout, not every other
+		# number in the same volley. Visible labels keep their own reference.
+		if _layout_keys.size() < FLOAT_LAYOUT_LIMIT:
+			_layout_keys.append(key)
+		else:
+			_float_layouts.erase(_layout_keys[_oldest_layout])
+			_layout_keys[_oldest_layout] = key
+			_oldest_layout = (_oldest_layout + 1) % FLOAT_LAYOUT_LIMIT
 		_float_layouts[key] = line
 	return line
 
@@ -1034,7 +1060,7 @@ func _draw() -> void:
 			line = _float_layout(text_data)
 			text_data["line"] = line
 		text_position.y -= line.get_line_ascent()
-		line.draw_outline(get_canvas_item(), text_position, 5, Color(0.02, 0.035, 0.065, alpha * 0.9))
+		line.draw_outline(get_canvas_item(), text_position, 4 if text_data.font_size == 26 else 5, Color(0.02, 0.035, 0.065, alpha * 0.9))
 		line.draw(get_canvas_item(), text_position, color)
 	draw_set_transform(Vector2.ZERO)
 	# Aiming overlays belong to the pointer, never to the screen shake.
@@ -1154,6 +1180,11 @@ func _restore_processor_mode() -> void:
 
 
 func _exit_tree() -> void:
+	var window := get_window()
+	window.mouse_entered.disconnect(_on_pointer_entered)
+	window.mouse_exited.disconnect(_on_pointer_exited)
+	window.focus_exited.disconnect(_on_window_focus_exited)
+	window.focus_entered.disconnect(_on_pointer_entered)
 	if get_viewport() == get_tree().root:
 		GameApp.set_battlefield_visible(false)
 	if _frozen:

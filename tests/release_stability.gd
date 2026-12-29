@@ -28,6 +28,8 @@ var casts := {}
 var last_idle := 0
 var last_pre_draw := 0
 var failed := false
+var departed: Array[WeakRef] = []
+var menu_connections := -1
 
 
 func _ready() -> void:
@@ -58,6 +60,7 @@ func _run() -> void:
 			await _window("menu-" + kind, start, 1.0)
 			if failed:
 				return
+			departed.append(weakref(get_tree().current_scene))
 			start = Time.get_ticks_usec()
 			var id := "stage_%03d" % GameApp.profile.highest_unlocked_stage
 			if not GameApp.start_stage(id, 8301).get("ok", false):
@@ -68,6 +71,9 @@ func _run() -> void:
 			await _window(kind, start, float(options.seconds))
 			if failed:
 				return
+			departed.append(weakref(get_tree().current_scene))
+			departed.append(weakref(session))
+			departed.append(weakref(session._model))
 			session = null
 		_save("frames.json", JSON.stringify(records))
 		_save("spikes.json", JSON.stringify(spikes))
@@ -176,6 +182,14 @@ func _window(kind: String, requested: int, seconds: float) -> void:
 	specials.clear()
 	await RenderingServer.frame_post_draw
 	var first := Time.get_ticks_usec()
+	var window := get_window()
+	var connections := window.mouse_entered.get_connections().size() + window.mouse_exited.get_connections().size() \
+		+ window.focus_entered.get_connections().size() + window.focus_exited.get_connections().size()
+	if menu_connections < 0:
+		menu_connections = connections
+	if connections != menu_connections + (4 if session != null else 0):
+		_fail("Window signal connections changed during " + key)
+		return
 	var entry := (first - requested) / 1000.0
 	var now := first
 	var warm_peak := 0
@@ -190,6 +204,11 @@ func _window(kind: String, requested: int, seconds: float) -> void:
 	var start := 0
 	while start == 0 or now - start < seconds * 1e6:
 		if start == 0 and now - first >= 1000000:
+			for old in departed:
+				if old.get_ref() != null:
+					_fail("Previous scene, session or model still retained at " + key)
+					return
+			departed.clear()
 			_save("phase", key)
 			steps.clear()
 			start = now
@@ -247,6 +266,7 @@ func _window(kind: String, requested: int, seconds: float) -> void:
 		"actionFrames": specials.size(), "action95": _ms(specials, 0.95), "actionMax": _ms(specials, 1.0),
 		"nodes": get_tree().get_node_count(), "resources": Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT),
 		"objects": Performance.get_monitor(Performance.OBJECT_COUNT), "staticBytes": OS.get_static_memory_usage(),
+		"windowConnections": connections,
 		"textureBytes": RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED),
 		"textures": Art._textures.keys(), "sheets": Motion._frames.keys()}
 	records.append(row)

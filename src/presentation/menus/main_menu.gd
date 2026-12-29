@@ -339,7 +339,7 @@ func _tactics_tip() -> VBoxContainer:
 		pair.add_child(icon)
 		var effect := Label.new()
 		effect.text = GameApp.text("menu.tactics." + element)
-		effect.add_theme_font_size_override("font_size", 19)
+		effect.add_theme_font_size_override("font_size", 18)
 		effect.add_theme_color_override("font_color", Color("f1dbab"))
 		effect.add_theme_constant_override("outline_size", 3)
 		effect.add_theme_color_override("font_outline_color", Color("161815"))

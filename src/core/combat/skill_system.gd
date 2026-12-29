@@ -8,7 +8,10 @@ const SkillCatalog = preload("res://src/core/rules/skill_catalog.gd")
 static func cast(model, skill_id: String, target_x: int, target_y: int, events: Array[Dictionary]) -> void:
 	if skill_id.is_empty():
 		return
-	var skill := SkillCatalog.effective(model.config, model.profile_snapshot, skill_id)
+	# The loadout and bonuses are fixed at setup. Keep a private copy for
+	# this barrage, and still validate commands for skills outside the loadout.
+	var equipped: Dictionary = model._equipped_skill_definitions
+	var skill: Dictionary = equipped[skill_id].duplicate(true) if equipped.has(skill_id) else SkillCatalog.effective(model.config, model.profile_snapshot, skill_id)
 	if skill.is_empty():
 		model._emit(events, "skill_rejected", {"skill_id": skill_id, "reason": "invalid_target"})
 		return

@@ -24,6 +24,8 @@ func _run() -> void:
 	if OS.get_cmdline_user_args().has("--benchmark"):
 		_benchmark(rules)
 	else:
+		_event_order()
+		_skill_cache(rules)
 		_replay_inputs(rules)
 		_swept_hits(rules)
 		_first_contact(rules)
@@ -46,6 +48,42 @@ func _run() -> void:
 func _check(ok: bool, description: String) -> void:
 	if not ok:
 		failures.append(description)
+
+
+func _event_order() -> void:
+	var model := RunModel.new()
+	var kinds := RunModel.EVENT_ORDER.keys()
+	kinds.append("unknown")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 8301
+	for count in [0, 1, 2, 8, 128, 4, 512]:
+		var batch: Array[Dictionary] = []
+		model._event_sequence = 0
+		for i in count:
+			model._emit(batch, kinds[rng.randi_range(0, kinds.size() - 1)], {"target": i % 7})
+		var expected := batch.duplicate(true)
+		expected.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			var x := int(RunModel.EVENT_ORDER.get(a.type, 999))
+			var y := int(RunModel.EVENT_ORDER.get(b.type, 999))
+			return a.sequence < b.sequence if x == y else x < y
+		)
+		model._sort_events(batch)
+		_check(batch == expected, "Priority or emission order changed for %d events" % count)
+
+
+func _skill_cache(rules: Dictionary) -> void:
+	var model := RunModel.new()
+	model.setup(rules, "stage_001", 8301, {})
+	var cached: Dictionary = model._equipped_skill_definitions.fire_ball
+	var expected := cached.duplicate(true)
+	var events: Array[Dictionary] = []
+	SkillSystem.cast(model, "fire_ball", 1100000, 500000, events)
+	_check(model.active_spells.size() == 1, "Default fire skill was rejected")
+	if not model.active_spells.is_empty():
+		model.active_spells[0].skill.damage = -1
+		_check(cached == expected, "A barrage mutated the next cast's definition")
+	SkillSystem.cast(model, "unknown", 1100000, 500000, events)
+	_check(events.back().get("reason") == "invalid_target", "Unknown skill bypassed validation")
 
 
 func _replay_inputs(rules: Dictionary) -> void:

@@ -28,35 +28,53 @@ static var _base_mesh: ArrayMesh
 static var _limbs: Array[ArrayMesh] = []
 
 
+static func _decal(canvas: CanvasItem, cell: AtlasTexture, center: Vector2, size: Vector2, tint: Color) -> void:
+	canvas.draw_texture_rect_region(cell.atlas, Rect2(center - size * 0.5, size), cell.region, tint, false, false)
+
+
 static func terrain(canvas: CanvasItem, moat: bool, clock: float, detail: float) -> void:
 	if not moat:
 		return
 	# Decorations remain INSIDE the painted channel. No vertical overlay strip,
 	# no tint over the courtyard, and no screen-wide flash or refraction pass.
+	var lava := Art.region("fortress_fx", LAVA_UV)
 	for index in range(maxi(3, int(7 * detail))):
 		var phase := fposmod(clock * 0.28 + index * 0.618, 1.0)
 		var y := 185.0 + fposmod(index * 173.0 + clock * 8.0, 880.0)
 		var x := 365.0 + y * 0.046 + sin(y * 0.008) * 12.0
 		var alpha := sin(PI * phase) * 0.23
-		Art.draw_sprite(canvas, Art.region("fortress_fx", LAVA_UV), Vector2(x, y), Vector2(38, 25) * (0.6 + phase), 0, Color(1, 0.8, 0.6, alpha))
-	for index in range(maxi(4, int(14 * detail))):
+		_decal(canvas, lava, Vector2(x, y), Vector2(38, 25) * (0.6 + phase), Color(1, 0.8, 0.6, alpha))
+	var count := maxi(4, int(14 * detail))
+	var lines := PackedVector2Array()
+	var colors := PackedColorArray()
+	lines.resize(count * 2)
+	colors.resize(count)
+	for index in count:
 		var phase := fposmod(clock * 0.22 + index * 0.382, 1.0)
 		var y := 160.0 + fposmod(index * 97.0, 910.0) - phase * 45.0
 		var point := Vector2(360.0 + y * 0.047 + sin(index * 3.7 + clock) * 20, y)
-		var tint := Color(1, 0.49, 0.12, sin(phase * PI) * 0.65)
-		canvas.draw_line(point, point + Vector2(1, 4), tint, 1.6, true)
+		colors[index] = Color(1, 0.49, 0.12, sin(phase * PI) * 0.65)
+		lines[2 * index] = point
+		lines[2 * index + 1] = point + Vector2(1, 4)
+	canvas.draw_multiline_colors(lines, colors, 1.6, true)
 
 
 static func tower(canvas: CanvasItem, clock: float, flash: float, detail: float) -> void:
+	var glow := Spell.cell("lightning", 1)
+	var count := maxi(2, int(4 * detail))
+	var lines := PackedVector2Array()
+	lines.resize(count * 2)
 	for point in Castle.crystal_origins():
 		# The structure layer already draws its crowns. Light the existing
 		# crystal instead of stacking a second crown and orbital ring on top.
 		var pulse := 0.08 + sin(clock * 2.2) * 0.025 + flash * 0.3
-		Art.draw_sprite(canvas, Spell.cell("lightning", 1), point, Vector2(39, 48), 0, Color(0.42, 0.8, 1, pulse))
-		for index in range(maxi(2, int(4 * detail))):
+		_decal(canvas, glow, point, Vector2(39, 48), Color(0.42, 0.8, 1, pulse))
+		for index in count:
 			var angle := clock * 0.85 + index * TAU / 4
 			var orbit := point + Vector2(cos(angle) * 12, sin(angle) * 7)
-			canvas.draw_line(orbit, orbit + Vector2(0, -2), Color(0.65, 0.9, 1, 0.2 + flash * 0.35), 1.2, true)
+			lines[2 * index] = orbit
+			lines[2 * index + 1] = orbit + Vector2(0, -2)
+		canvas.draw_multiline(lines, Color(0.65, 0.9, 1, 0.2 + flash * 0.35), 1.2, true)
 
 
 static func frozen_defenses(canvas: CanvasItem, moat: bool, tower_active: bool, remaining: int) -> void:
@@ -145,7 +163,7 @@ static func _source_mesh(outline: PackedVector2Array, origin: Vector2) -> ArrayM
 
 static func defense(canvas: CanvasItem, defense_id: String, target: Vector2, progress: float, detail: float) -> void:
 	if defense_id == "lava_moat":
-		Art.draw_sprite(canvas, Art.region("fortress_fx", LAVA_UV), target - Vector2(0, 14), Vector2(90, 94) * (0.65 + progress * 0.5), 0, Color(1, 1, 1, 1 - progress))
+		_decal(canvas, Art.region("fortress_fx", LAVA_UV), target - Vector2(0, 14), Vector2(90, 94) * (0.65 + progress * 0.5), Color(1, 1, 1, 1 - progress))
 		return
 	var origin := Castle.magic_origin()
 	var axis := target - origin
@@ -159,10 +177,11 @@ static func defense(canvas: CanvasItem, defense_id: String, target: Vector2, pro
 	canvas.draw_polyline(points, Color(0.16, 0.5, 1, alpha * 0.22), 13, true)
 	canvas.draw_polyline(points, Color(0.35, 0.77, 1, alpha * 0.7), 4, true)
 	canvas.draw_polyline(points, Color(0.85, 0.98, 1, alpha), 1.4, true)
-	Art.draw_sprite(canvas, Spell.cell("lightning", 1), target, Vector2(88, 72) * (0.65 + progress * 0.5), 0, Color(0.5, 0.86, 1, alpha))
+	var glow := Spell.cell("lightning", 1)
+	_decal(canvas, glow, target, Vector2(88, 72) * (0.65 + progress * 0.5), Color(0.5, 0.86, 1, alpha))
 	for index in range(maxi(2, int(5 * detail))):
 		var point := origin + axis * fposmod(progress * 2 + index * 0.23, 1.0)
-		Art.draw_sprite(canvas, Spell.cell("lightning", 1), point, Vector2(23, 18), 0, Color(0.55, 0.86, 1, alpha * 0.65))
+		_decal(canvas, glow, point, Vector2(23, 18), Color(0.55, 0.86, 1, alpha * 0.65))
 
 
 static func wall_hit(canvas: CanvasItem, position: Vector2, progress: float) -> void:

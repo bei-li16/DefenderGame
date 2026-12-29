@@ -83,7 +83,7 @@ func _draw() -> void:
 	if not mana_ok:
 		var text_size := 15
 		draw_string(font, center + Vector2(-radius, radius * 0.4), low_mana_text, HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0, text_size, Color("ff6b5e"))
-	draw_string(font, center + Vector2(-radius, radius * 0.78), str(mana_cost), HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0, 17, Color("91d9ff"))
+	draw_string(font, center + Vector2(-radius, radius * 0.78), str(mana_cost), HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0, 18, Color("91d9ff"))
 	draw_circle(center + Vector2(-radius * 0.6, -radius * 0.57), 13, Color("142235"))
 	draw_string(font, center + Vector2(-radius * 0.83, -radius * 0.45), ["Ⅰ", "Ⅱ", "Ⅲ"][clampi(tier, 1, 3) - 1], HORIZONTAL_ALIGNMENT_CENTER, 26, 18, Color("ffd166"))
 

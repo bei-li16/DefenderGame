@@ -2,20 +2,29 @@
 
 《余烬守望》是一款 Windows x64 离线单机城防游戏。用弩机拦截敌群，搭配火、冰、雷三系法术守住城墙。每 10 关迎战一位首领，第 31 关起进入无尽关卡。
 
-当前源码为 **v1.9.1 候选版**，主要优化菜单预载、战斗绘制与纹理占用。可查阅[实测结果与复测方法](docs/v1.9.1-validation.md)。下方提供已发布的 v1.9.0 文件。
+**[v1.9.1 发布说明](https://github.com/bei-li16/DefenderGame/releases/tag/v1.9.1)** · [性能实测与复测方法](docs/v1.9.1-validation.md) · [中文设计文档](docs/DefenderGame-design-architecture.pdf)
 
-## 下载 v1.9.0
+## 下载 v1.9.1
 
 | 文件 | 用途 |
 |---|---|
-| **[Windows x64 完整游戏包（ZIP）](https://github.com/bei-li16/DefenderGame/releases/download/v1.9.0/Aegis-of-Ember-1.9.0-Windows-x64.zip)** | 推荐下载。包含游戏、操作说明和许可文件。 |
-| [独立程序 DefenderGame.exe](https://github.com/bei-li16/DefenderGame/releases/download/v1.9.0/DefenderGame.exe) | 游戏资源已内嵌，无需安装 Godot 或另行下载 PCK。ZIP 已包含此程序。 |
-| [工程设计与软件架构（v1.9.0 中文 PDF）](https://github.com/bei-li16/DefenderGame/releases/download/v1.9.0/DefenderGame-design-architecture.pdf) | 介绍四弓专长、首领连招、无尽关卡与成长公式，附实现细节和验证方法。 |
-| [SHA256SUMS.txt](https://github.com/bei-li16/DefenderGame/releases/download/v1.9.0/SHA256SUMS.txt) | 包含本版 EXE、ZIP 和 PDF 的 SHA-256 校验值。 |
+| **[Windows x64 完整游戏包（ZIP）](https://github.com/bei-li16/DefenderGame/releases/download/v1.9.1/Aegis-of-Ember-1.9.1-Windows-x64.zip)** | 推荐下载。包含游戏、操作说明和许可文件。 |
+| [独立程序 DefenderGame.exe](https://github.com/bei-li16/DefenderGame/releases/download/v1.9.1/DefenderGame.exe) | 游戏资源已内嵌，无需安装 Godot 或另行下载 PCK。ZIP 已包含此程序。 |
+| [工程设计与软件架构（v1.9.1 中文 PDF）](https://github.com/bei-li16/DefenderGame/releases/download/v1.9.1/DefenderGame-design-architecture.pdf) | 介绍四弓、三系法术、首领与成长公式，补充碰撞检测、资源管理和性能测量方法。 |
+| [SHA256SUMS.txt](https://github.com/bei-li16/DefenderGame/releases/download/v1.9.1/SHA256SUMS.txt) | 包含本版 EXE、ZIP 和 PDF 的 SHA-256 校验值。 |
 
 **首次运行**　建议先校验下载文件。将 ZIP 解压到有写入权限的新文件夹，运行 `DefenderGame.exe`。如果只下载了 EXE，也请将它放在可写目录中。
 
 **从旧版升级**　先关闭游戏并备份旧目录的 `savedata/`。在首次启动新版前，将整个 `savedata/` 文件夹复制到新版 EXE 旁。请勿复制旧版 `DefenderGame.pck`。本版沿用存档格式 6，可继续原有进度。
+
+## v1.9.1 菜单与战斗性能更新
+
+- **进场与返回**　主菜单按关卡分帧加载战场与怪物图集，返回时提前读取菜单背景。预载期间即可点击继续，未加载完的资源仍有短暂等待。
+- **密集齐射**　百怪同屏时按区域筛选弩箭路径上的敌人。击退后立即更新可命中区域，保留穿透顺序与伤害计算。
+- **连续施法**　复用本局技能数值、命中火花绘制数据和伤害数字排版。熔岩与防御塔的部分光效合并绘制。
+- **资源与界面**　战场、城防、法术与图标启用高质量纹理压缩，修正压缩补边造成的位置偏移。统一部分提示与战斗读数字号，退出战斗时解除窗口输入监听。
+
+本版沿用配置 15、存档格式 6、30 Hz 战斗逻辑和默认 60 FPS 上限。四弓、法术、研究与关卡数值不变。查看[各场景帧时间、内存与长测结果](docs/v1.9.1-validation.md)。
 
 ## v1.9.0 武器战术与首领连招
 
@@ -155,4 +164,4 @@ $GodotConsole = 'D:\Software\Godot-4.7.2\Godot_v4.7.2-stable_win64_console.exe'
 
 正式构建生成 `Builds/Windows/DefenderGame.exe`、`Builds/Aegis-of-Ember-<版本号>-Windows-x64.zip` 和 `Builds/SHA256SUMS.txt`。构建清单包含 EXE 和 ZIP，发布配套 PDF 时另加文档摘要。在 `Builds/` 目录也可运行上面的校验命令。EXE、PCK 和 ZIP 不纳入 Git。发行文件见 [GitHub Releases](https://github.com/bei-li16/DefenderGame/releases)。
 
-v1.9.0 工程设计文档提供 [TeX 源文件](docs/DefenderGame-design-architecture.tex) 和 [PDF 在线预览](docs/DefenderGame-design-architecture.pdf)。项目代码与原创内容采用 [MIT 许可](release/GAME_LICENSE.txt)。
+v1.9.1 工程设计文档提供 [TeX 源文件](docs/DefenderGame-design-architecture.tex) 和 [PDF 在线预览](docs/DefenderGame-design-architecture.pdf)。项目代码与原创内容采用 [MIT 许可](release/GAME_LICENSE.txt)。

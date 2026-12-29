@@ -115,6 +115,7 @@ $metrics = foreach ($f in $frames) {
         # Official Release templates may disable the engine's static allocator counter.
         staticMiB=if ($f.staticBytes -gt 0) { $f.staticBytes / 1MB }
         resources=$f.resources; objects=$f.objects; nodes=$f.nodes; textures=$f.textures.Count; sheets=$f.sheets.Count
+        windowConnections=$f.windowConnections
         entryMs=$f.entryMs; warmupMax=$f.warmupMax; fps=$f.fps; frames=$f.frames; frame95=$f.frame95; frame99=$f.frame99
         beforeIdle95=$f.beforeIdle95; prepare95=$f.prepare95; submit95=$f.submit95
         frameMax=$f.frameMax; over33=$f.over33; ticks=$f.ticks; step95=$f.step95; stepMax=$f.stepMax; drawCalls=$f.drawCalls

@@ -89,6 +89,7 @@ var _spawn_rng: DefenderDeterministicRng
 var _combat_rng: DefenderDeterministicRng
 var _spell_rng: DefenderDeterministicRng
 var _event_sequence: int = 0
+var _event_keys := PackedInt64Array()
 var _boss_rewarded: bool = false
 var _wall_armor: int = 0
 var _mana_regen_bonus: int = 0
@@ -732,13 +733,23 @@ func _emit(events: Array[Dictionary], event_type: String, event: Dictionary) -> 
 func _sort_events(events: Array[Dictionary]) -> void:
 	if events.size() < 2:
 		return
-	events.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		var a_order := int(EVENT_ORDER.get(a["type"], 999))
-		var b_order := int(EVENT_ORDER.get(b["type"], 999))
-		if a_order == b_order:
-			return int(a["sequence"]) < int(b["sequence"])
-		return a_order < b_order
-	)
+	# Each step starts an empty list. Only _emit appends to it, so the
+	# original index is also the sequence within every priority group.
+	_event_keys.resize(events.size())
+	var previous := -1
+	var ordered := true
+	for i in events.size():
+		var rank := int(EVENT_ORDER.get(events[i]["type"], 999))
+		_event_keys[i] = (rank << 32) | i
+		if rank < previous:
+			ordered = false
+		previous = rank
+	if ordered:
+		return
+	_event_keys.sort()
+	var original := events.duplicate()
+	for i in events.size():
+		events[i] = original[_event_keys[i] & 0xffffffff]
 
 
 static func _find_by_id(items: Array, item_id: String) -> Dictionary:

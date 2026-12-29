@@ -41,18 +41,22 @@ func _run() -> void:
 			"collision_radius_milli": 1000,
 			"age_ticks": -200000
 		})
+	# Keep the full distribution without measuring array growth as game RAM.
+	var tick_samples := PackedInt64Array()
+	tick_samples.resize(SOAK_TICKS)
+	var memory_samples := PackedInt64Array()
+	memory_samples.resize(1 + SOAK_TICKS / CHECKPOINT_TICKS)
 	var initial_memory := OS.get_static_memory_usage()
 	var initial_nodes := int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
-	var memory_samples: Array[int] = [initial_memory]
-	var tick_samples: Array[int] = []
+	memory_samples[0] = initial_memory
 	var total_start := Time.get_ticks_usec()
 	for simulation_tick in range(SOAK_TICKS):
 		var tick_start := Time.get_ticks_usec()
 		model.step([])
-		tick_samples.append(Time.get_ticks_usec() - tick_start)
+		tick_samples[simulation_tick] = Time.get_ticks_usec() - tick_start
 		if (simulation_tick + 1) % CHECKPOINT_TICKS == 0:
 			var memory_now := OS.get_static_memory_usage()
-			memory_samples.append(memory_now)
+			memory_samples[(simulation_tick + 1) / CHECKPOINT_TICKS] = memory_now
 			print("[SOAK] logical_minute=%d memory=%.2fMiB enemies=%d projectiles=%d" % [
 				(simulation_tick + 1) / 1800,
 				float(memory_now) / MEBIBYTE,

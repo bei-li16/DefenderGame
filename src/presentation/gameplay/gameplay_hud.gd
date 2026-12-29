@@ -74,7 +74,7 @@ func _build_top_bar() -> void:
 	pause.custom_minimum_size = Vector2(58, 58)
 	pause.pressed.connect(func() -> void: pause_requested.emit())
 	left.add_child(pause)
-	_stage_label = _label("", 27, Color("f0e3c5"))
+	_stage_label = _label("", 26, Color("f0e3c5"))
 	_stage_label.custom_minimum_size.x = 230
 	left.add_child(_stage_label)
 	var progress := HBoxContainer.new()
@@ -125,17 +125,17 @@ func _build_status_cluster() -> void:
 	cluster.add_child(equipment)
 	_weapon_icon = UiAssets.image("battle", 26)
 	equipment.add_child(_weapon_icon)
-	_weapon_label = _label("", 17, Color("d1d7c6"))
+	_weapon_label = _label("", 18, Color("d1d7c6"))
 	_weapon_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_weapon_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	equipment.add_child(_weapon_label)
 	var moat_icon := UiAssets.image("tower", 24)
 	moat_icon.texture = SpellIcons.texture("fire", 1)
 	equipment.add_child(moat_icon)
-	_moat_label = _label("", 17, Color("d1c699"))
+	_moat_label = _label("", 18, Color("d1c699"))
 	equipment.add_child(_moat_label)
 	equipment.add_child(UiAssets.image("tower", 26))
-	_defense_label = _label("", 17, Color("d1c699"))
+	_defense_label = _label("", 18, Color("d1c699"))
 	equipment.add_child(_defense_label)
 
 
@@ -148,11 +148,10 @@ func _status_meter(parent: Control, icon: String, color: Color) -> ProgressBar:
 	var bar := _meter(color, 28)
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(bar)
-	var value := _label("", 17, Color.WHITE)
+	var value := _label("", 18, Color.WHITE)
 	value.name = "Value"
 	value.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	value.add_theme_constant_override("outline_size", 3)
 	value.add_theme_color_override("font_outline_color", Color("14221f"))
 	bar.add_child(value)
 	return bar
@@ -181,11 +180,10 @@ func _build_feedback_label() -> void:
 	_tactical_label = _label("", 18, Color("d8ddcf"))
 	_tactical_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	readout.add_child(_tactical_label)
-	_cast_hint = _label("", 17, Color.WHITE)
+	_cast_hint = _label("", 18, Color.WHITE)
 	_cast_hint.name = "CastHint"
 	_cast_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_cast_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_cast_hint.add_theme_constant_override("outline_size", 3)
 	readout.add_child(_cast_hint)
 	_cast_hint.resized.connect(_fit_cast_hint)
 
@@ -214,7 +212,7 @@ func _build_boss_banner() -> void:
 	var stack := VBoxContainer.new()
 	stack.add_theme_constant_override("separation", 8)
 	_boss_panel.add_child(stack)
-	_boss_name = _label("", 23, Color("f3b1a0"))
+	_boss_name = _label("", 24, Color("f3b1a0"))
 	_boss_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_boss_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	stack.add_child(_boss_name)
@@ -438,7 +436,8 @@ static func _label(value: String, font_size: int, color: Color) -> Label:
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", color)
-	label.add_theme_constant_override("outline_size", 2)
+	# Share the same 18 px glyph and outline atlases across the lower HUD.
+	label.add_theme_constant_override("outline_size", 3 if font_size == 18 else 2)
 	label.add_theme_color_override("font_outline_color", Color("17221c"))
 	return label
 

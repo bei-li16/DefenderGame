@@ -20,10 +20,11 @@ Do not place an older DefenderGame.pck beside the new executable.
 VERSION 1.9.1 / 本版更新（config15 / schema6）
 The menu spreads battle loading across frames and reuses UI icons.
 Compressed textures reduce memory use. Overlapping spells, bolt hits
-and damage numbers reuse drawing data. Combat rules and saves are unchanged.
+and damage numbers reuse drawing data. Bolts check nearby targets first in
+crowded battles. Combat rules and the save format are unchanged.
 主菜单分帧预载战场，复用控件图标，缩短从战斗返回菜单的等待。
 战场与特效贴图采用显存压缩。连续施法、弩箭命中与伤害数字绘制减少重复工作。
-战斗数值、技能时序与存档格式保持不变。
+密集齐射按区域筛选潜在目标。战斗数值、命中顺序、技能时序与存档格式保持不变。
 
 VERSION 1.9.0 / 更新记录（config15 / schema6）
 Compare bow traits in research. Watch for new boss combos at half health.
