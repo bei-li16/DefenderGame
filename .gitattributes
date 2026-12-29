@@ -1,0 +1,4 @@
+# Godot writes these files with LF, including on Windows. Keep fresh checkouts
+# byte-identical so imports and regenerated notices leave a clean build tree.
+*.import text eol=lf
+release/GODOT_COPYRIGHT.txt text eol=lf
